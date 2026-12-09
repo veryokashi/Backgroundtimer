@@ -1,0 +1,3269 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="backgroundtimer" />
+  <meta name="theme-color" content="#0f172a" />
+  <title>backgroundtimer</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <style>
+    :root {
+      --safe-top: env(safe-area-inset-top, 0px);
+      --safe-bottom: env(safe-area-inset-bottom, 0px);
+    }
+    html, body {
+      height: 100%;
+      margin: 0;
+      padding: 0;
+      background-color: #0b1120;
+      color: #f8fafc;
+      font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Inter", sans-serif;
+      -webkit-tap-highlight-color: transparent;
+      overscroll-behavior: none;
+    }
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+    @keyframes flashPulse {
+      0% { opacity: 0; }
+      18% { opacity: 0.92; }
+      45% { opacity: 0.35; }
+      68% { opacity: 0.85; }
+      100% { opacity: 0; }
+    }
+    .animate-flash {
+      animation: flashPulse 0.95s ease-out forwards;
+    }
+    .pip-zone-pattern {
+      background-image: radial-gradient(rgba(148, 163, 184, 0.14) 1px, transparent 1px);
+      background-size: 16px 16px;
+    }
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #0f172a;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #334155;
+      border-radius: 9999px;
+    }
+  </style>
+</head>
+<body class="flex flex-col h-full overflow-hidden select-none bg-slate-950 text-slate-100">
+
+  <!-- 画面フラッシュ通知オーバーレイ -->
+  <div id="flashOverlay" class="pointer-events-none fixed inset-0 z-50 opacity-0 transition-none"></div>
+
+  <!-- トースト通知 -->
+  <div id="toastContainer" class="pointer-events-none fixed top-14 left-1/2 -translate-x-1/2 z-50 flex flex-col items-center gap-2 w-11/12 max-w-sm"></div>
+
+  <!-- メインコンテンツ領域 -->
+  <main class="flex-1 flex flex-col min-h-0 relative overflow-hidden">
+
+    <!-- ==================== 1. タイマー画面 ==================== -->
+    <section id="view-timer" class="flex-1 flex flex-col min-h-0">
+      <!-- 上部: PiP小窓用の待機スペース -->
+      <div id="pipSpacer" class="relative shrink-0 flex flex-col justify-between px-4 pt-2 pb-2 border-b border-slate-800/80 pip-zone-pattern transition-all duration-200" style="height: 34%; padding-top: max(0.5rem, var(--safe-top));">
+        <!-- トップバー: セット選択 & ステータス -->
+        <div class="flex items-center justify-between gap-2 z-10">
+          <div class="flex items-center gap-2 min-w-0">
+            <span class="inline-flex items-center justify-center w-6 h-6 rounded-md bg-emerald-500/20 text-emerald-400 shrink-0">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2"/><path d="M5 3 2 6"/><path d="m22 6-3-3"/><path d="M6.38 18.7 4 21"/><path d="M17.64 18.67 20 21"/></svg>
+            </span>
+            <select id="timerSetSelect" class="bg-slate-900/90 border border-slate-700/80 text-slate-100 text-xs font-semibold rounded-lg px-2.5 py-1.5 max-w-[165px] truncate focus:outline-none focus:ring-2 focus:ring-emerald-500">
+            </select>
+          </div>
+
+          <div class="flex items-center gap-1.5 shrink-0">
+            <span id="wakeLockBadge" class="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-1 rounded-full bg-slate-800/90 text-slate-400 border border-slate-700/60">
+              <span id="wakeLockDot" class="w-1.5 h-1.5 rounded-full bg-slate-500"></span>
+              <span id="wakeLockText">スリープ許可</span>
+            </span>
+          </div>
+        </div>
+
+        <!-- PiP配置ガイド（動画小窓を載せる目安） -->
+        <div id="pipGuideBox" class="flex-1 my-1.5 rounded-xl border border-dashed border-slate-700/80 bg-slate-900/35 flex flex-col items-center justify-center text-center px-3">
+          <p class="text-[11px] font-medium text-slate-400">YouTube / Rakuten TV などのPiP小窓エリア</p>
+          <p class="text-[10px] text-slate-500 mt-0.5">動画を小窓化してここに重ねて配置できます</p>
+        </div>
+
+        <!-- セット全体進捗バー -->
+        <div class="z-10">
+          <div class="flex items-center justify-between text-[11px] text-slate-400 mb-1">
+            <span id="overallStepLabel" class="font-medium">ステップ 1 / 7</span>
+            <span id="overallRemainLabel" class="tabular-nums">全体残り 03:50</span>
+          </div>
+          <div class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
+            <div id="overallProgressBar" class="h-full bg-gradient-to-r from-emerald-500 to-cyan-400 transition-all duration-300" style="width: 0%;"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 下部: タイマー本体 & 背景体位画像 & 次のメニュー -->
+      <div class="relative flex-1 flex flex-col min-h-0 bg-slate-900 overflow-hidden">
+        <!-- 背景: 体位画像レイヤー -->
+        <div id="bgImageWrapper" class="absolute inset-0 flex items-center justify-center bg-slate-950 overflow-hidden">
+          <img id="currentBgImage" src="" alt="" class="absolute inset-0 w-full h-full object-contain opacity-0 transition-opacity duration-300" />
+          <!-- 画像なし時のスタイリッシュ背景 -->
+          <div id="noImagePlaceholder" class="flex flex-col items-center justify-center text-slate-700 select-none">
+            <svg class="w-16 h-16 mb-1 opacity-40" fill="none" stroke="currentColor" stroke-width="1.4" viewBox="0 0 24 24"><path d="M12 22c5.523 0 10-4.477 10-10S17.523 2 12 2 2 6.477 2 12s4.477 10 10 10z"/><path d="m14.31 8 5.74 9.94M9.69 8h11.48M7.38 12l5.74-9.94M9.69 16 3.95 6.06M14.31 16H2.83m13.79-4-5.74 9.94"/></svg>
+            <span class="text-xs font-medium tracking-wider uppercase opacity-50">No Image</span>
+          </div>
+          <!-- 視認性確保用グラデーションオーバーレイ -->
+          <div class="absolute inset-0 bg-gradient-to-t from-slate-950/95 via-slate-950/45 to-slate-950/75 pointer-events-none"></div>
+        </div>
+
+        <!-- タイマー前景コンテンツ -->
+        <div class="relative z-10 flex-1 flex flex-col justify-between p-4 min-h-0">
+          <!-- 上段: 現在のメニュー名 & 順番バッジ -->
+          <div class="flex items-start justify-between gap-2">
+            <div class="min-w-0">
+              <div class="flex items-center gap-2 mb-1">
+                <span id="currentOrderBadge" class="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                  #1
+                </span>
+                <span id="imageStatusBadge" class="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-medium bg-slate-800/80 text-slate-300 border border-slate-700/60 hidden">
+                  画像未登録
+                </span>
+              </div>
+              <h1 id="currentMenuTitle" class="text-2xl sm:text-3xl font-extrabold tracking-tight text-white drop-shadow-md leading-tight truncate">
+                ふくらはぎ右
+              </h1>
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button id="btnTestSoundQuick" type="button" title="音テスト" class="p-2 rounded-xl bg-slate-800/70 hover:bg-slate-700/80 text-slate-300 border border-slate-700/60 backdrop-blur-sm active:scale-95 transition">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+              </button>
+              <button id="btnTestFlashQuick" type="button" title="フラッシュテスト" class="p-2 rounded-xl bg-slate-800/70 hover:bg-slate-700/80 text-slate-300 border border-slate-700/60 backdrop-blur-sm active:scale-95 transition">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></svg>
+              </button>
+            </div>
+          </div>
+
+          <!-- 中段: カウントダウン & 次のメニューカード -->
+          <div class="flex flex-col items-center justify-center my-auto gap-3">
+            <!-- カウントダウン数字 -->
+            <div class="flex flex-col items-center">
+              <div id="countdownDisplay" class="text-6xl sm:text-7xl font-black tabular-nums tracking-tight text-white drop-shadow-[0_4px_16px_rgba(0,0,0,0.8)] leading-none">
+                50
+              </div>
+              <span class="text-xs font-semibold tracking-widest uppercase text-slate-300/80 mt-1">SECONDS</span>
+              <!-- ステップ内プログレスバー -->
+              <div class="w-48 h-1.5 bg-slate-800/90 rounded-full overflow-hidden mt-2.5 border border-slate-700/50">
+                <div id="stepProgressBar" class="h-full bg-emerald-400 transition-all duration-200" style="width: 100%;"></div>
+              </div>
+            </div>
+
+            <!-- 次のメニュー表示カード (showNextMenu === true のときのみ表示) -->
+            <div id="nextMenuCard" class="hidden w-full max-w-md rounded-2xl bg-slate-900/85 backdrop-blur-md border border-cyan-500/40 p-2.5 shadow-lg">
+              <div class="flex items-center gap-3">
+                <div class="w-16 h-16 rounded-xl bg-slate-800 border border-slate-700 overflow-hidden shrink-0 flex items-center justify-center">
+                  <img id="nextMenuImage" src="" alt="" class="w-full h-full object-cover hidden" />
+                  <svg id="nextMenuNoImg" class="w-6 h-6 text-slate-500" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>
+                </div>
+                <div class="flex-1 min-w-0">
+                  <div class="flex items-center gap-1.5">
+                    <span class="inline-block w-1.5 h-1.5 rounded-full bg-cyan-400 animate-pulse"></span>
+                    <span class="text-[11px] font-bold uppercase tracking-wider text-cyan-300">Next Menu</span>
+                    <span id="nextMenuDuration" class="text-[11px] font-semibold text-slate-400 tabular-nums ml-auto">50秒</span>
+                  </div>
+                  <p id="nextMenuName" class="text-base font-bold text-white truncate mt-0.5">ふくらはぎ左</p>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 下段: コントロールボタン -->
+          <div class="flex items-center justify-center gap-3 pt-1">
+            <button id="btnReset" type="button" class="w-12 h-12 rounded-2xl bg-slate-800/85 hover:bg-slate-700 text-slate-200 border border-slate-700/80 flex items-center justify-center active:scale-95 transition backdrop-blur-sm" title="最初に戻す">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
+            </button>
+            <button id="btnPrev" type="button" class="w-12 h-12 rounded-2xl bg-slate-800/85 hover:bg-slate-700 text-slate-200 border border-slate-700/80 flex items-center justify-center active:scale-95 transition backdrop-blur-sm" title="前のメニュー">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><polygon points="19 20 9 12 19 4 19 20"/><line x1="5" x2="5" y1="19" y2="5"/></svg>
+            </button>
+            <button id="btnPlayPause" type="button" class="flex-1 max-w-[180px] h-14 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-base shadow-lg shadow-emerald-500/25 flex items-center justify-center gap-2 active:scale-95 transition">
+              <svg id="iconPlay" class="w-6 h-6 fill-current" viewBox="0 0 24 24"><polygon points="6 3 20 12 6 21 6 3"/></svg>
+              <svg id="iconPause" class="w-6 h-6 fill-current hidden" viewBox="0 0 24 24"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>
+              <span id="playPauseLabel">スタート</span>
+            </button>
+            <button id="btnNext" type="button" class="w-12 h-12 rounded-2xl bg-slate-800/85 hover:bg-slate-700 text-slate-200 border border-slate-700/80 flex items-center justify-center active:scale-95 transition backdrop-blur-sm" title="次のメニュー">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><polygon points="5 4 15 12 5 20 5 4"/><line x1="19" x2="19" y1="5" y2="19"/></svg>
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 2. メニュー編集画面 ==================== -->
+    <section id="view-editor" class="hidden flex-1 flex-col min-h-0 bg-slate-950 overflow-y-auto" style="padding-top: max(0.75rem, var(--safe-top));">
+      <div class="p-4 max-w-2xl mx-auto w-full space-y-4 pb-8">
+        <div class="flex items-center justify-between gap-2">
+          <h2 class="text-lg font-bold text-white">メニュー・画像管理</h2>
+          <div class="flex items-center gap-1.5">
+            <button id="btnNewSet" type="button" class="px-3 py-1.5 rounded-xl bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-xs font-semibold hover:bg-emerald-500/25 active:scale-95 transition">
+              + 新規セット
+            </button>
+            <button id="btnImportCsvOpen" type="button" class="px-3 py-1.5 rounded-xl bg-slate-800 text-slate-200 border border-slate-700 text-xs font-semibold hover:bg-slate-700 active:scale-95 transition">
+              CSV読込
+            </button>
+          </div>
+        </div>
+
+        <!-- セット選択・リネーム・削除 -->
+        <div class="rounded-2xl bg-slate-900 border border-slate-800 p-3 space-y-2.5">
+          <label class="block text-xs font-semibold text-slate-400">編集中のセット</label>
+          <div class="flex items-center gap-2">
+            <select id="editorSetSelect" class="flex-1 bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm font-semibold text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"></select>
+            <button id="btnRenameSet" type="button" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 border border-slate-700">名前変更</button>
+            <button id="btnDeleteSet" type="button" class="px-3 py-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-xs font-semibold text-rose-300 border border-rose-500/30">削除</button>
+          </div>
+        </div>
+
+        <!-- ステップ一覧 -->
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-semibold text-slate-400">メニュー順番リスト（端末内に自動保存）</span>
+          <button id="btnAddStep" type="button" class="px-3 py-1.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 text-xs font-bold active:scale-95 transition">
+            + メニュー追加
+          </button>
+        </div>
+
+        <div id="editorStepList" class="space-y-2.5"></div>
+      </div>
+    </section>
+
+    <!-- ==================== 3. 設定画面 ==================== -->
+    <section id="view-settings" class="hidden flex-1 flex-col min-h-0 bg-slate-950 overflow-y-auto" style="padding-top: max(0.75rem, var(--safe-top));">
+      <div class="p-4 max-w-xl mx-auto w-full space-y-4 pb-8">
+        <h2 class="text-lg font-bold text-white">アプリ設定</h2>
+
+        <!-- PiP余白調整 -->
+        <div class="rounded-2xl bg-slate-900 border border-slate-800 p-4 space-y-3">
+          <div class="flex items-center justify-between">
+            <div>
+              <h3 class="text-sm font-bold text-white">上部 PiP余白の高さ</h3>
+              <p class="text-xs text-slate-400 mt-0.5">YouTube等の小窓を置くスペースを調整します</p>
+            </div>
+            <span id="settingPipHeightVal" class="text-sm font-bold text-emerald-400 tabular-nums">34%</span>
+          </div>
+          <input id="settingPipHeight" type="range" min="0" max="55" step="2" value="34" class="w-full accent-emerald-500" />
+          <div class="flex items-center justify-between pt-2 border-t border-slate-800">
+            <div>
+              <span class="text-sm font-medium text-slate-200">PiP配置ガイド枠を表示</span>
+              <p class="text-xs text-slate-500">点線の目安ボックスを表示します</p>
+            </div>
+            <input id="settingShowPipGuide" type="checkbox" checked class="w-5 h-5 accent-emerald-500 rounded" />
+          </div>
+        </div>
+
+        <!-- 画面フラッシュ通知設定 -->
+        <div class="rounded-2xl bg-slate-900 border border-slate-800 p-4 space-y-3">
+          <div class="flex items-center justify-between">
+            <div>
+              <h3 class="text-sm font-bold text-white">画面フラッシュ通知</h3>
+              <p class="text-xs text-slate-400 mt-0.5">動画の音を止めずに画面の点滅で切替を通知</p>
+            </div>
+            <input id="settingFlashEnabled" type="checkbox" checked class="w-5 h-5 accent-emerald-500 rounded" />
+          </div>
+          <div class="flex items-center justify-between gap-3 pt-2 border-t border-slate-800">
+            <span class="text-xs font-medium text-slate-300">フラッシュ色</span>
+            <div class="flex items-center gap-2">
+              <button type="button" data-flash-color="#10b981" class="flash-color-btn w-7 h-7 rounded-full bg-emerald-500 border-2 border-white"></button>
+              <button type="button" data-flash-color="#06b6d4" class="flash-color-btn w-7 h-7 rounded-full bg-cyan-500 border-2 border-transparent"></button>
+              <button type="button" data-flash-color="#f59e0b" class="flash-color-btn w-7 h-7 rounded-full bg-amber-500 border-2 border-transparent"></button>
+              <button type="button" data-flash-color="#ffffff" class="flash-color-btn w-7 h-7 rounded-full bg-white border-2 border-transparent"></button>
+            </div>
+          </div>
+          <button id="btnTestFlashSettings" type="button" class="w-full py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 border border-slate-700">
+            フラッシュをテストする
+          </button>
+        </div>
+
+        <!-- 音声通知設定 (ambient モード) -->
+        <div class="rounded-2xl bg-slate-900 border border-slate-800 p-4 space-y-3">
+          <div class="flex items-center justify-between">
+            <div>
+              <h3 class="text-sm font-bold text-white">音声通知（動画を止めない）</h3>
+              <p class="text-xs text-slate-400 mt-0.5">ambient設定＋効果音でPiP動画に音を重ねます</p>
+            </div>
+            <input id="settingSoundEnabled" type="checkbox" checked class="w-5 h-5 accent-emerald-500 rounded" />
+          </div>
+          <div class="flex items-center justify-between pt-2 border-t border-slate-800">
+            <div>
+              <span class="text-sm font-medium text-slate-200">残り3秒カウントダウン音</span>
+              <p class="text-xs text-slate-500">3・2・1秒で短い電子音（ピッ）を鳴らします</p>
+            </div>
+            <input id="settingCountdownBeep" type="checkbox" checked class="w-5 h-5 accent-emerald-500 rounded" />
+          </div>
+          <div class="space-y-1.5 pt-2 border-t border-slate-800">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-medium text-slate-300">効果音の音量</span>
+              <span id="settingSoundVolumeVal" class="text-xs font-bold text-emerald-400 tabular-nums">70%</span>
+            </div>
+            <input id="settingSoundVolume" type="range" min="10" max="100" step="5" value="70" class="w-full accent-emerald-500" />
+          </div>
+          <button id="btnTestSoundSettings" type="button" class="w-full py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 border border-slate-700">
+            音をテストする（ピッ・ポーン）
+          </button>
+          <p class="text-[11px] text-amber-300/80 leading-relaxed">
+            ※ 動画を止めない仕様上、iPhone本体の消音モード（マナーモード）がオンだと音が出ません。消音オフまたはイヤホン接続でご利用ください。
+          </p>
+        </div>
+
+        <!-- 背景画像フィット設定 & Wake Lock -->
+        <div class="rounded-2xl bg-slate-900 border border-slate-800 p-4 space-y-3">
+          <div class="flex items-center justify-between">
+            <div>
+              <h3 class="text-sm font-bold text-white">体位画像の表示方法</h3>
+              <p class="text-xs text-slate-400 mt-0.5">全体表示（見切れなし）または画面いっぱい</p>
+            </div>
+            <select id="settingImageFit" class="bg-slate-950 border border-slate-700 rounded-xl px-2.5 py-1.5 text-xs font-semibold text-white">
+              <option value="contain">全体を表示 (contain)</option>
+              <option value="cover">画面いっぱい (cover)</option>
+            </select>
+          </div>
+          <div class="flex items-center justify-between pt-2 border-t border-slate-800">
+            <div>
+              <h3 class="text-sm font-bold text-white">スリープ防止 (Wake Lock)</h3>
+              <p class="text-xs text-slate-400 mt-0.5">タイマー実行中は画面を消灯しない（iOS 18.4+ PWA対応）</p>
+            </div>
+            <input id="settingWakeLock" type="checkbox" checked class="w-5 h-5 accent-emerald-500 rounded" />
+          </div>
+        </div>
+
+        <!-- データ管理 -->
+        <div class="rounded-2xl bg-slate-900 border border-slate-800 p-4 space-y-3">
+          <div>
+            <h3 class="text-sm font-bold text-white">データ管理・完全バックアップ</h3>
+            <p class="text-xs text-slate-400 mt-0.5">メニュー・設定・画像を1つのJSONファイルに丸ごと保存/復元できます</p>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <button id="btnExportBackup" type="button" class="py-2.5 px-3 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 text-xs font-bold text-emerald-300 border border-emerald-500/30 active:scale-95 transition">
+              画像込み完全バックアップ (JSON保存)
+            </button>
+            <label class="py-2.5 px-3 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 text-xs font-bold text-cyan-300 border border-cyan-500/30 text-center cursor-pointer active:scale-95 transition">
+              <span>バックアップから復元 (JSON読込)</span>
+              <input id="inputImportBackup" type="file" accept=".json,application/json" class="hidden" />
+            </label>
+          </div>
+          <div class="flex flex-wrap gap-2 pt-2 border-t border-slate-800">
+            <button id="btnExportCsv" type="button" class="flex-1 py-2 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 border border-slate-700">
+              現在のセットをCSV出力
+            </button>
+            <button id="btnResetDefault" type="button" class="flex-1 py-2 px-3 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-xs font-semibold text-rose-300 border border-rose-500/30">
+              初期データに戻す
+            </button>
+          </div>
+          <p class="text-[11px] text-slate-500 leading-relaxed">
+            すべてのメニューとアップロード画像はあなたのiPhone端末内（IndexedDB / localStorage）にのみ保存され、外部サーバーには送信されません。
+          </p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- 下部タブナビゲーション -->
+  <nav class="shrink-0 bg-slate-900/95 border-t border-slate-800 backdrop-blur-md z-30" style="padding-bottom: var(--safe-bottom);">
+    <div class="flex items-center justify-around max-w-md mx-auto h-14">
+      <button type="button" data-tab="timer" class="nav-tab-btn flex-1 flex flex-col items-center justify-center gap-0.5 h-full text-emerald-400">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2"/></svg>
+        <span class="text-[10px] font-bold">タイマー</span>
+      </button>
+      <button type="button" data-tab="editor" class="nav-tab-btn flex-1 flex flex-col items-center justify-center gap-0.5 h-full text-slate-400 hover:text-slate-200">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+        <span class="text-[10px] font-bold">メニュー編集</span>
+      </button>
+      <button type="button" data-tab="settings" class="nav-tab-btn flex-1 flex flex-col items-center justify-center gap-0.5 h-full text-slate-400 hover:text-slate-200">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
+        <span class="text-[10px] font-bold">設定</span>
+      </button>
+    </div>
+  </nav>
+
+  <!-- ==================== モーダル群 ==================== -->
+  <!-- ステップ編集モーダル -->
+  <div id="stepModal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="w-full max-w-md bg-slate-900 border border-slate-800 rounded-t-3xl sm:rounded-3xl p-5 space-y-4 max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between">
+        <h3 id="stepModalTitle" class="text-base font-bold text-white">メニューを編集</h3>
+        <button id="btnCloseStepModal" type="button" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800">✕</button>
+      </div>
+      <form id="stepForm" class="space-y-3.5">
+        <input type="hidden" id="editStepId" />
+        <div>
+          <label class="block text-xs font-semibold text-slate-400 mb-1">メニュー名</label>
+          <input id="editStepName" type="text" required placeholder="例: ふくらはぎ右" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-400 mb-1">時間（秒）</label>
+            <input id="editStepDuration" type="number" min="1" max="3600" required value="50" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white tabular-nums focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+          </div>
+          <div class="flex flex-col justify-end">
+            <label class="flex items-center gap-2 bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 cursor-pointer">
+              <input id="editStepShowNext" type="checkbox" class="w-4 h-4 accent-emerald-500 rounded" />
+              <span class="text-xs font-semibold text-slate-200">次メニュー表示</span>
+            </label>
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-400 mb-1">画像データ（端末内に保存）</label>
+          <div class="flex items-center gap-3">
+            <div class="w-20 h-20 rounded-xl bg-slate-950 border border-slate-700 overflow-hidden flex items-center justify-center shrink-0">
+              <img id="editStepImagePreview" src="" alt="" class="w-full h-full object-cover hidden" />
+              <span id="editStepNoImgText" class="text-[10px] text-slate-500">画像なし</span>
+            </div>
+            <div class="flex-1 space-y-2">
+              <label class="inline-flex items-center justify-center w-full py-2 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-white border border-slate-700 cursor-pointer">
+                <span>画像を選択 / 撮影</span>
+                <input id="editStepImageInput" type="file" accept="image/*" class="hidden" />
+              </label>
+              <button id="btnClearStepImage" type="button" class="w-full py-1.5 px-3 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-xs font-semibold text-rose-300 border border-rose-500/30">
+                画像を削除（画像なしにする）
+              </button>
+            </div>
+          </div>
+        </div>
+        <div class="flex gap-2 pt-2">
+          <button type="button" id="btnCancelStepModal" class="flex-1 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-sm font-semibold text-slate-200">キャンセル</button>
+          <button type="submit" class="flex-1 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-sm font-extrabold text-slate-950">保存する</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- CSVインポートモーダル -->
+  <div id="csvModal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-md bg-slate-900 border border-slate-800 rounded-3xl p-5 space-y-3">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-bold text-white">CSVからメニューを一括登録</h3>
+        <button id="btnCloseCsvModal" type="button" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800">✕</button>
+      </div>
+      <p class="text-xs text-slate-400 leading-relaxed">
+        1行ごとに「セット名,順番,メニュー名,時間(秒),画像有無(あり/なし),次表示(あり/なし)」の形式で入力または貼り付けてください。
+      </p>
+      <textarea id="csvTextarea" rows="7" class="w-full bg-slate-950 border border-slate-700 rounded-xl p-2.5 text-xs font-mono text-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500" placeholder="ストレッチ1,1,ふくらはぎ右,50,あり,なし&#10;ストレッチ1,2,体位変更,10,なし,あり"></textarea>
+      <div class="flex gap-2">
+        <button id="btnCancelCsvModal" type="button" class="flex-1 py-2.5 rounded-xl bg-slate-800 text-xs font-semibold text-slate-200">閉じる</button>
+        <button id="btnApplyCsv" type="button" class="flex-1 py-2.5 rounded-xl bg-emerald-500 text-xs font-extrabold text-slate-950">取り込む</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 汎用入力・確認モーダル -->
+  <div id="dialogModal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-sm bg-slate-900 border border-slate-800 rounded-3xl p-5 space-y-4">
+      <h3 id="dialogTitle" class="text-base font-bold text-white">確認</h3>
+      <p id="dialogMessage" class="text-xs text-slate-300 leading-relaxed"></p>
+      <input id="dialogInput" type="text" class="hidden w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+      <div class="flex gap-2">
+        <button id="dialogCancelBtn" type="button" class="flex-1 py-2.5 rounded-xl bg-slate-800 text-xs font-semibold text-slate-200">キャンセル</button>
+        <button id="dialogConfirmBtn" type="button" class="flex-1 py-2.5 rounded-xl bg-emerald-500 text-xs font-extrabold text-slate-950">OK</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      'use strict';
+
+      const createDefaultData = () => ([
+  {
+    "id": "set-core-20",
+    "name": "コア20sec",
+    "steps": [
+      {
+        "id": "set-core-20-1",
+        "order": 1,
+        "menuName": "Are You Ready?",
+        "duration": 10,
+        "hasImageSlot": false,
+        "imageKey": null,
+        "showNextMenu": true
+      },
+      {
+        "id": "set-core-20-2",
+        "order": 2,
+        "menuName": "膝タッチ",
+        "duration": 20,
+        "hasImageSlot": true,
+        "imageKey": null,
+        "showNextMenu": false
+      },
+      {
+        "id": "set-core-20-3",
+        "order": 3,
+        "menuName": "レスト",
+        "duration": 10,
+        "hasImageSlot": false,
+        "imageKey": null,
+        "showNextMenu": true
+      },
+      {
+        "id": "set-core-20-4",
+        "order": 4,
+        "menuName": "クロス",
+        "duration": 20,
+        "hasImageSlot": true,
+        "imageKey": null,
+        "showNextMenu": false
+      },
+      {
+        "id": "set-core-20-5",
+        "order": 5,
+        "menuName": "レスト",
+        "duration": 10,
+        "hasImageSlot": false,
+        "imageKey": null,
+        "showNextMenu": true
+      },
+      {
+        "id": "set-core-20-6",
+        "order": 6,
+        "menuName": "かかとタッチ",
+        "duration": 20,
+        "hasImageSlot": true,
+        "imageKey": null,
+        "showNextMenu": false
+      },
+      {
+        "id": "set-core-20-7",
+        "order": 7,
+        "menuName": "レスト",
+        "duration": 10,
+        "hasImageSlot": false,
+        "imageKey": null,
+        "showNextMenu": true
+      },
+      {
+        "id": "set-core-20-8",
+        "order": 8,
+        "menuName": "V字クロス",
+        "duration": 20,
+        "hasImageSlot": true,
+        "imageKey": null,
+        "showNextMenu": false
+      },
+      {
+        "id": "set-core-20-9",
+        "order": 9,
+        "menuName": "レスト",
+        "duration": 10,
+        "hasImageSlot": false,
+        "imageKey": null,
+        "showNextMenu": true
+      },
+      {
+        "id": "set-core-20-10",
+        "order": 10,
+        "menuName": "バイク",
+        "duration": 20,
+        "hasImageSlot": true,
+        "imageKey": null,
+        "showNextMenu": false
+      },
+      {
+        "id": "set-core-20-11",
+        "order": 11,
+        "menuName": "レスト",
+        "duration": 10,
+        "hasImageSlot": false,
+        "imageKey": null,
+        "showNextMenu": true
+      },
+      {
+        "id": "set-core-20-12",
+        "order": 12,
+        "menuName": "サイドアップ",
+        "duration": 20,
+        "hasImageSlot": true,
+        "imageKey": null,
+        "showNextMenu": false
+      },
+      {
+        "id": "set-core-20-13",
+        "order": 13,
+        "menuName": "レスト",
+        "duration": 10,
+        "hasImageSlot": false,
+        "imageKey": null,
+        "showNextMenu": true
+      },
+      {
+        "id": "set-core-20-14",
+        "order": 14,
+        "menuName": "サイドアップ逆",
+        "duration": 20,
+        "hasImageSlot": true,
+        "imageKey": null,
+        "showNextMenu": false
+      },
+      {
+        "id": "set-core-20-15",
+        "order": 15,
+        "menuName": "レスト",
+        "duration": 10,
+        "hasImageSlot": false,
+        "imageKey": null,
+        "showNextMenu": true
+      },
+      {
+        "id": "set-core-20-16",
+        "order": 16,
+        "menuName": "サイドプランク",
+        "duration": 20,
+        "hasImageSlot": true,
+        "imageKey": null,
+        "showNextMenu": false
+      },
+      {
+        "id": "set-core-20-17",
+        "order": 17,
+        "menuName": "レスト",
+        "duration": 10,
+        "hasImageSlot": false,
+        "imageKey": null,
+        "showNextMenu": true
+      },
+      {
+        "id": "set-core-20-18",
+        "order": 18,
+        "menuName": "サイドプランク逆",
+        "duration": 20,
+        "hasImageSlot": true,
+        "imageKey": null,
+        "showNextMenu": false
+      },
+      {
+        "id": "set-core-20-19",
+        "order": 19,
+        "menuName": "レスト",
+        "duration": 10,
+        "hasImageSlot": false,
+        "imageKey": null,
+        "showNextMenu": true
+      },
+      {
+        "id": "set-core-20-20",
+        "order": 20,
+        "menuName": "プランク",
+        "duration": 20,
+        "hasImageSlot": true,
+        "imageKey": null,
+        "showNextMenu": false
+      },
+      {
+        "id": "set-core-20-21",
+        "order": 21,
+        "menuName": "レスト",
+        "duration": 10,
+        "hasImageSlot": false,
+        "imageKey": null,
+        "showNextMenu": true
+      },
+      {
+        "id": "set-core-20-22",
+        "order": 22,
+        "menuName": "プランクサイド捻り",
+        "duration": 20,
+        "hasImageSlot": true,
+        "imageKey": null,
+        "showNextMenu": false
+      },
+      {
+        "id": "set-core-20-23",
+        "order": 23,
+        "menuName": "レスト",
+        "duration": 10,
+        "hasImageSlot": false,
+        "imageKey": null,
+        "showNextMenu": true
+      },
+      {
+        "id": "set-core-20-24",
+        "order": 24,
+        "menuName": "肩甲骨寄せ",
+        "duration": 20,
+        "hasImageSlot": true,
+        "imageKey": null,
+        "showNextMenu": false
+      },
+      {
+        "id": "set-core-20-25",
+        "order": 25,
+        "menuName": "レスト",
+        "duration": 10,
+        "hasImageSlot": false,
+        "imageKey": null,
+        "showNextMenu": true
+      },
+      {
+        "id": "set-core-20-26",
+        "order": 26,
+        "menuName": "足上げ",
+        "duration": 20,
+        "hasImageSlot": true,
+        "imageKey": null,
+        "showNextMenu": false
+      },
+      {
+        "id": "set-core-20-27",
+        "order": 27,
+        "menuName": "レスト",
+        "duration": 10,
+        "hasImageSlot": false,
+        "imageKey": null,
+        "showNextMenu": true
+      },
+      {
+        "id": "set-core-20-28",
+        "order": 28,
+        "menuName": "足上げ逆",
+        "duration": 20,
+        "hasImageSlot": true,
+        "imageKey": null,
+        "showNextMenu": false
+      },
+      {
+        "id": "set-core-20-29",
+        "order": 29,
+        "menuName": "レスト",
+        "duration": 10,
+        "hasImageSlot": false,
+        "imageKey": null,
+        "showNextMenu": true
+      },
+      {
+        "id": "set-core-20-30",
+        "order": 30,
+        "menuName": "腕立て伏せ",
+        "duration": 20,
+        "hasImageSlot": true,
+        "imageKey": null,
+        "showNextMenu": false
+      },
+      {
+        "id": "set-core-20-31",
+        "order": 31,
+        "menuName": "レスト",
+        "duration": 10,
+        "hasImageSlot": false,
+        "imageKey": null,
+        "showNextMenu": true
+      },
+      {
+        "id": "set-core-20-32",
+        "order": 32,
+        "menuName": "脚開き",
+        "duration": 20,
+        "hasImageSlot": true,
+        "imageKey": null,
+        "showNextMenu": false
+      },
+      {
+        "id": "set-core-20-33",
+        "order": 33,
+        "menuName": "レスト",
+        "duration": 10,
+        "hasImageSlot": false,
+        "imageKey": null,
+        "showNextMenu": true
+      },
+      {
+        "id": "set-core-20-34",
+        "order": 34,
+        "menuName": "脚開き逆",
+        "duration": 20,
+        "hasImageSlot": true,
+        "imageKey": null,
+        "showNextMenu": false
+      },
+      {
+        "id": "set-core-20-35",
+        "order": 35,
+        "menuName": "レスト",
+        "duration": 10,
+        "hasImageSlot": false,
+        "imageKey": null,
+        "showNextMenu": true
+      },
+      {
+        "id": "set-core-20-36",
+        "order": 36,
+        "menuName": "腰上げ",
+        "duration": 20,
+        "hasImageSlot": true,
+        "imageKey": null,
+        "showNextMenu": false
+      },
+      {
+        "id": "set-core-20-37",
+        "order": 37,
+        "menuName": "レスト",
+        "duration": 10,
+        "hasImageSlot": false,
+        "imageKey": null,
+        "showNextMenu": true
+      },
+      {
+        "id": "set-core-20-38",
+        "order": 38,
+        "menuName": "腰上げ逆",
+        "duration": 20,
+        "hasImageSlot": true,
+        "imageKey": null,
+        "showNextMenu": false
+      },
+      {
+        "id": "set-core-20-39",
+        "order": 39,
+        "menuName": "レスト",
+        "duration": 10,
+        "hasImageSlot": false,
+        "imageKey": null,
+        "showNextMenu": true
+      },
+      {
+        "id": "set-core-20-40",
+        "order": 40,
+        "menuName": "腕立て足上げ",
+        "duration": 20,
+        "hasImageSlot": true,
+        "imageKey": null,
+        "showNextMenu": false
+      }
+    ]
+  },
+  {
+    "id": "set-core-30",
+    "name": "コア30sec",
+    "steps": [
+      {
+        "id": "set-core-30-1",
+        "order": 1,
+        "menuName": "Are You Ready?",
+        "duration": 10,
+        "hasImageSlot": false,
+        "imageKey": null,
+        "showNextMenu": true
+      },
+      {
+        "id": "set-core-30-2",
+        "order": 2,
+        "menuName": "膝タッチ",
+        "duration": 30,
+        "hasImageSlot": true,
+        "imageKey": null,
+        "showNextMenu": false
+      },
+      {
+        "id": "set-core-30-3",
+        "order": 3,
+        "menuName": "レスト",
+        "duration": 10,
+        "hasImageSlot": false,
+        "imageKey": null,
+        "showNextMenu": true
+      },
+      {
+        "id": "set-core-30-4",
+        "order": 4,
+        "menuName": "クロス",
+        "duration": 30,
+        "hasImageSlot": true,
+        "imageKey": null,
+        "showNextMenu": false
+      },
+      {
+        "id": "set-core-30-5",
+        "order": 5,
+        "menuName": "レスト",
+        "duration": 10,
+        "hasImageSlot": false,
+        "imageKey": null,
+        "showNextMenu": true
+      },
+      {
+        "id": "set-core-30-6",
+        "order": 6,
+        "menuName": "かかとタッチ",
+        "duration": 30,
+        "hasImageSlot": true,
+        "imageKey": null,
+        "showNextMenu": false
+      },
+      {
+        "id": "set-core-30-7",
+        "order": 7,
+        "menuName": "レスト",
+        "duration": 10,
+        "hasImageSlot": false,
+        "imageKey": null,
+        "showNextMenu": true
+      },
+      {
+        "id": "set-core-30-8",
+        "order": 8,
+        "menuName": "V字クロス",
+        "duration": 30,
+        "hasImageSlot": true,
+        "imageKey": null,
+        "showNextMenu": false
+      },
+      {
+        "id": "set-core-30-9",
+        "order": 9,
+        "menuName": "レスト",
+        "duration": 10,
+        "hasImageSlot": false,
+        "imageKey": null,
+        "showNextMenu": true
+      },
+      {
+        "id": "set-core-30-10",
+        "order": 10,
+        "menuName": "バイク",
+        "duration": 30,
+        "hasImageSlot": true,
+        "imageKey": null,
+        "showNextMenu": false
+      },
+      {
+        "id": "set-core-30-11",
+        "order": 11,
+        "menuName": "レスト",
+        "duration": 10,
+        "hasImageSlot": false,
+        "imageKey": null,
+        "showNextMenu": true
+      },
+      {
+        "id": "set-core-30-12",
+        "order": 12,
+        "menuName": "サイドアップ",
+        "duration": 30,
+        "hasImageSlot": true,
+        "imageKey": null,
+        "showNextMenu": false
+      },
+      {
+        "id": "set-core-30-13",
+        "order": 13,
+        "menuName": "レスト",
+        "duration": 10,
+        "hasImageSlot": false,
+        "imageKey": null,
+        "showNextMenu": true
+      },
+      {
+        "id": "set-core-30-14",
+        "order": 14,
+        "menuName": "サイドアップ逆",
+        "duration": 30,
+        "hasImageSlot": true,
+        "imageKey": null,
+        "showNextMenu": false
+      },
+      {
+        "id": "set-core-30-15",
+        "order": 15,
+        "menuName": "レスト",
+        "duration": 10,
+        "hasImageSlot": false,
+        "imageKey": null,
+        "showNextMenu": true
+      },
+      {
+        "id": "set-core-30-16",
+        "order": 16,
+        "menuName": "サイドプランク",
+        "duration": 30,
+        "hasImageSlot": true,
+        "imageKey": null,
+        "showNextMenu": false
+      },
+      {
+        "id": "set-core-30-17",
+        "order": 17,
+        "menuName": "レスト",
+        "duration": 10,
+        "hasImageSlot": false,
+        "imageKey": null,
+        "showNextMenu": true
+      },
+      {
+        "id": "set-core-30-18",
+        "order": 18,
+        "menuName": "サイドプランク逆",
+        "duration": 30,
+        "hasImageSlot": true,
+        "imageKey": null,
+        "showNextMenu": false
+      },
+      {
+        "id": "set-core-30-19",
+        "order": 19,
+        "menuName": "レスト",
+        "duration": 10,
+        "hasImageSlot": false,
+        "imageKey": null,
+        "showNextMenu": true
+      },
+      {
+        "id": "set-core-30-20",
+        "order": 20,
+        "menuName": "プランク",
+        "duration": 30,
+        "hasImageSlot": true,
+        "imageKey": null,
+        "showNextMenu": false
+      },
+      {
+        "id": "set-core-30-21",
+        "order": 21,
+        "menuName": "レスト",
+        "duration": 10,
+        "hasImageSlot": false,
+        "imageKey": null,
+        "showNextMenu": true
+      },
+      {
+        "id": "set-core-30-22",
+        "order": 22,
+        "menuName": "プランクサイド捻り",
+        "duration": 30,
+        "hasImageSlot": true,
+        "imageKey": null,
+        "showNextMenu": false
+      },
+      {
+        "id": "set-core-30-23",
+        "order": 23,
+        "menuName": "レスト",
+        "duration": 10,
+        "hasImageSlot": false,
+        "imageKey": null,
+        "showNextMenu": true
+      },
+      {
+        "id": "set-core-30-24",
+        "order": 24,
+        "menuName": "肩甲骨寄せ",
+        "duration": 30,
+        "hasImageSlot": true,
+        "imageKey": null,
+        "showNextMenu": false
+      },
+      {
+        "id": "set-core-30-25",
+        "order": 25,
+        "menuName": "レスト",
+        "duration": 10,
+        "hasImageSlot": false,
+        "imageKey": null,
+        "showNextMenu": true
+      },
+      {
+        "id": "set-core-30-26",
+        "order": 26,
+        "menuName": "足上げ",
+        "duration": 30,
+        "hasImageSlot": true,
+        "imageKey": null,
+        "showNextMenu": false
+      },
+      {
+        "id": "set-core-30-27",
+        "order": 27,
+        "menuName": "レスト",
+        "duration": 10,
+        "hasImageSlot": false,
+        "imageKey": null,
+        "showNextMenu": true
+      },
+      {
+        "id": "set-core-30-28",
+        "order": 28,
+        "menuName": "足上げ逆",
+        "duration": 30,
+        "hasImageSlot": true,
+        "imageKey": null,
+        "showNextMenu": false
+      },
+      {
+        "id": "set-core-30-29",
+        "order": 29,
+        "menuName": "レスト",
+        "duration": 10,
+        "hasImageSlot": false,
+        "imageKey": null,
+        "showNextMenu": true
+      },
+      {
+        "id": "set-core-30-30",
+        "order": 30,
+        "menuName": "腕立て伏せ",
+        "duration": 30,
+        "hasImageSlot": true,
+        "imageKey": null,
+        "showNextMenu": false
+      },
+      {
+        "id": "set-core-30-31",
+        "order": 31,
+        "menuName": "レスト",
+        "duration": 10,
+        "hasImageSlot": false,
+        "imageKey": null,
+        "showNextMenu": true
+      },
+      {
+        "id": "set-core-30-32",
+        "order": 32,
+        "menuName": "脚開き",
+        "duration": 30,
+        "hasImageSlot": true,
+        "imageKey": null,
+        "showNextMenu": false
+      },
+      {
+        "id": "set-core-30-33",
+        "order": 33,
+        "menuName": "レスト",
+        "duration": 10,
+        "hasImageSlot": false,
+        "imageKey": null,
+        "showNextMenu": true
+      },
+      {
+        "id": "set-core-30-34",
+        "order": 34,
+        "menuName": "脚開き逆",
+        "duration": 30,
+        "hasImageSlot": true,
+        "imageKey": null,
+        "showNextMenu": false
+      },
+      {
+        "id": "set-core-30-35",
+        "order": 35,
+        "menuName": "レスト",
+        "duration": 10,
+        "hasImageSlot": false,
+        "imageKey": null,
+        "showNextMenu": true
+      },
+      {
+        "id": "set-core-30-36",
+        "order": 36,
+        "menuName": "腰上げ",
+        "duration": 30,
+        "hasImageSlot": true,
+        "imageKey": null,
+        "showNextMenu": false
+      },
+      {
+        "id": "set-core-30-37",
+        "order": 37,
+        "menuName": "レスト",
+        "duration": 10,
+        "hasImageSlot": false,
+        "imageKey": null,
+        "showNextMenu": true
+      },
+      {
+        "id": "set-core-30-38",
+        "order": 38,
+        "menuName": "腰上げ逆",
+        "duration": 30,
+        "hasImageSlot": true,
+        "imageKey": null,
+        "showNextMenu": false
+      },
+      {
+        "id": "set-core-30-39",
+        "order": 39,
+        "menuName": "レスト",
+        "duration": 10,
+        "hasImageSlot": false,
+        "imageKey": null,
+        "showNextMenu": true
+      },
+      {
+        "id": "set-core-30-40",
+        "order": 40,
+        "menuName": "腕立て足上げ",
+        "duration": 30,
+        "hasImageSlot": true,
+        "imageKey": null,
+        "showNextMenu": false
+      }
+    ]
+  },
+  {
+    "id": "set-core-40",
+    "name": "コア40sec",
+    "steps": [
+      {
+        "id": "set-core-40-1",
+        "order": 1,
+        "menuName": "Are You Ready?",
+        "duration": 10,
+        "hasImageSlot": false,
+        "imageKey": null,
+        "showNextMenu": true
+      },
+      {
+        "id": "set-core-40-2",
+        "order": 2,
+        "menuName": "膝タッチ",
+        "duration": 40,
+        "hasImageSlot": true,
+        "imageKey": null,
+        "showNextMenu": false
+      },
+      {
+        "id": "set-core-40-3",
+        "order": 3,
+        "menuName": "レスト",
+        "duration": 10,
+        "hasImageSlot": false,
+        "imageKey": null,
+        "showNextMenu": true
+      },
+      {
+        "id": "set-core-40-4",
+        "order": 4,
+        "menuName": "クロス",
+        "duration": 40,
+        "hasImageSlot": true,
+        "imageKey": null,
+        "showNextMenu": false
+      },
+      {
+        "id": "set-core-40-5",
+        "order": 5,
+        "menuName": "レスト",
+        "duration": 10,
+        "hasImageSlot": false,
+        "imageKey": null,
+        "showNextMenu": true
+      },
+      {
+        "id": "set-core-40-6",
+        "order": 6,
+        "menuName": "かかとタッチ",
+        "duration": 40,
+        "hasImageSlot": true,
+        "imageKey": null,
+        "showNextMenu": false
+      },
+      {
+        "id": "set-core-40-7",
+        "order": 7,
+        "menuName": "レスト",
+        "duration": 10,
+        "hasImageSlot": false,
+        "imageKey": null,
+        "showNextMenu": true
+      },
+      {
+        "id": "set-core-40-8",
+        "order": 8,
+        "menuName": "V字クロス",
+        "duration": 40,
+        "hasImageSlot": true,
+        "imageKey": null,
+        "showNextMenu": false
+      },
+      {
+        "id": "set-core-40-9",
+        "order": 9,
+        "menuName": "レスト",
+        "duration": 10,
+        "hasImageSlot": false,
+        "imageKey": null,
+        "showNextMenu": true
+      },
+      {
+        "id": "set-core-40-10",
+        "order": 10,
+        "menuName": "バイク",
+        "duration": 40,
+        "hasImageSlot": true,
+        "imageKey": null,
+        "showNextMenu": false
+      },
+      {
+        "id": "set-core-40-11",
+        "order": 11,
+        "menuName": "レスト",
+        "duration": 10,
+        "hasImageSlot": false,
+        "imageKey": null,
+        "showNextMenu": true
+      },
+      {
+        "id": "set-core-40-12",
+        "order": 12,
+        "menuName": "サイドアップ",
+        "duration": 40,
+        "hasImageSlot": true,
+        "imageKey": null,
+        "showNextMenu": false
+      },
+      {
+        "id": "set-core-40-13",
+        "order": 13,
+        "menuName": "レスト",
+        "duration": 10,
+        "hasImageSlot": false,
+        "imageKey": null,
+        "showNextMenu": true
+      },
+      {
+        "id": "set-core-40-14",
+        "order": 14,
+        "menuName": "サイドアップ逆",
+        "duration": 40,
+        "hasImageSlot": true,
+        "imageKey": null,
+        "showNextMenu": false
+      },
+      {
+        "id": "set-core-40-15",
+        "order": 15,
+        "menuName": "レスト",
+        "duration": 10,
+        "hasImageSlot": false,
+        "imageKey": null,
+        "showNextMenu": true
+      },
+      {
+        "id": "set-core-40-16",
+        "order": 16,
+        "menuName": "サイドプランク",
+        "duration": 40,
+        "hasImageSlot": true,
+        "imageKey": null,
+        "showNextMenu": false
+      },
+      {
+        "id": "set-core-40-17",
+        "order": 17,
+        "menuName": "レスト",
+        "duration": 10,
+        "hasImageSlot": false,
+        "imageKey": null,
+        "showNextMenu": true
+      },
+      {
+        "id": "set-core-40-18",
+        "order": 18,
+        "menuName": "サイドプランク逆",
+        "duration": 40,
+        "hasImageSlot": true,
+        "imageKey": null,
+        "showNextMenu": false
+      },
+      {
+        "id": "set-core-40-19",
+        "order": 19,
+        "menuName": "レスト",
+        "duration": 10,
+        "hasImageSlot": false,
+        "imageKey": null,
+        "showNextMenu": true
+      },
+      {
+        "id": "set-core-40-20",
+        "order": 20,
+        "menuName": "プランク",
+        "duration": 40,
+        "hasImageSlot": true,
+        "imageKey": null,
+        "showNextMenu": false
+      },
+      {
+        "id": "set-core-40-21",
+        "order": 21,
+        "menuName": "レスト",
+        "duration": 10,
+        "hasImageSlot": false,
+        "imageKey": null,
+        "showNextMenu": true
+      },
+      {
+        "id": "set-core-40-22",
+        "order": 22,
+        "menuName": "プランクサイド捻り",
+        "duration": 40,
+        "hasImageSlot": true,
+        "imageKey": null,
+        "showNextMenu": false
+      },
+      {
+        "id": "set-core-40-23",
+        "order": 23,
+        "menuName": "レスト",
+        "duration": 10,
+        "hasImageSlot": false,
+        "imageKey": null,
+        "showNextMenu": true
+      },
+      {
+        "id": "set-core-40-24",
+        "order": 24,
+        "menuName": "肩甲骨寄せ",
+        "duration": 40,
+        "hasImageSlot": true,
+        "imageKey": null,
+        "showNextMenu": false
+      },
+      {
+        "id": "set-core-40-25",
+        "order": 25,
+        "menuName": "レスト",
+        "duration": 10,
+        "hasImageSlot": false,
+        "imageKey": null,
+        "showNextMenu": true
+      },
+      {
+        "id": "set-core-40-26",
+        "order": 26,
+        "menuName": "足上げ",
+        "duration": 40,
+        "hasImageSlot": true,
+        "imageKey": null,
+        "showNextMenu": false
+      },
+      {
+        "id": "set-core-40-27",
+        "order": 27,
+        "menuName": "レスト",
+        "duration": 10,
+        "hasImageSlot": false,
+        "imageKey": null,
+        "showNextMenu": true
+      },
+      {
+        "id": "set-core-40-28",
+        "order": 28,
+        "menuName": "足上げ逆",
+        "duration": 40,
+        "hasImageSlot": true,
+        "imageKey": null,
+        "showNextMenu": false
+      },
+      {
+        "id": "set-core-40-29",
+        "order": 29,
+        "menuName": "レスト",
+        "duration": 10,
+        "hasImageSlot": false,
+        "imageKey": null,
+        "showNextMenu": true
+      },
+      {
+        "id": "set-core-40-30",
+        "order": 30,
+        "menuName": "腕立て伏せ",
+        "duration": 40,
+        "hasImageSlot": true,
+        "imageKey": null,
+        "showNextMenu": false
+      },
+      {
+        "id": "set-core-40-31",
+        "order": 31,
+        "menuName": "レスト",
+        "duration": 10,
+        "hasImageSlot": false,
+        "imageKey": null,
+        "showNextMenu": true
+      },
+      {
+        "id": "set-core-40-32",
+        "order": 32,
+        "menuName": "脚開き",
+        "duration": 40,
+        "hasImageSlot": true,
+        "imageKey": null,
+        "showNextMenu": false
+      },
+      {
+        "id": "set-core-40-33",
+        "order": 33,
+        "menuName": "レスト",
+        "duration": 10,
+        "hasImageSlot": false,
+        "imageKey": null,
+        "showNextMenu": true
+      },
+      {
+        "id": "set-core-40-34",
+        "order": 34,
+        "menuName": "脚開き逆",
+        "duration": 40,
+        "hasImageSlot": true,
+        "imageKey": null,
+        "showNextMenu": false
+      },
+      {
+        "id": "set-core-40-35",
+        "order": 35,
+        "menuName": "レスト",
+        "duration": 10,
+        "hasImageSlot": false,
+        "imageKey": null,
+        "showNextMenu": true
+      },
+      {
+        "id": "set-core-40-36",
+        "order": 36,
+        "menuName": "腰上げ",
+        "duration": 40,
+        "hasImageSlot": true,
+        "imageKey": null,
+        "showNextMenu": false
+      },
+      {
+        "id": "set-core-40-37",
+        "order": 37,
+        "menuName": "レスト",
+        "duration": 10,
+        "hasImageSlot": false,
+        "imageKey": null,
+        "showNextMenu": true
+      },
+      {
+        "id": "set-core-40-38",
+        "order": 38,
+        "menuName": "腰上げ逆",
+        "duration": 40,
+        "hasImageSlot": true,
+        "imageKey": null,
+        "showNextMenu": false
+      },
+      {
+        "id": "set-core-40-39",
+        "order": 39,
+        "menuName": "レスト",
+        "duration": 10,
+        "hasImageSlot": false,
+        "imageKey": null,
+        "showNextMenu": true
+      },
+      {
+        "id": "set-core-40-40",
+        "order": 40,
+        "menuName": "腕立て足上げ",
+        "duration": 40,
+        "hasImageSlot": true,
+        "imageKey": null,
+        "showNextMenu": false
+      }
+    ]
+  },
+  {
+    "id": "set-stretch-30min",
+    "name": "30minストレッチ",
+    "steps": [
+      {
+        "id": "set-stretch-30min-1",
+        "order": 1,
+        "menuName": "Are You Ready?",
+        "duration": 10,
+        "hasImageSlot": false,
+        "imageKey": null,
+        "showNextMenu": true
+      },
+      {
+        "id": "set-stretch-30min-2",
+        "order": 2,
+        "menuName": "ふくらはぎ",
+        "duration": 50,
+        "hasImageSlot": true,
+        "imageKey": null,
+        "showNextMenu": false
+      },
+      {
+        "id": "set-stretch-30min-3",
+        "order": 3,
+        "menuName": "レスト",
+        "duration": 10,
+        "hasImageSlot": false,
+        "imageKey": null,
+        "showNextMenu": true
+      },
+      {
+        "id": "set-stretch-30min-4",
+        "order": 4,
+        "menuName": "ふくらはぎ逆",
+        "duration": 50,
+        "hasImageSlot": true,
+        "imageKey": null,
+        "showNextMenu": false
+      },
+      {
+        "id": "set-stretch-30min-5",
+        "order": 5,
+        "menuName": "レスト",
+        "duration": 10,
+        "hasImageSlot": false,
+        "imageKey": null,
+        "showNextMenu": true
+      },
+      {
+        "id": "set-stretch-30min-6",
+        "order": 6,
+        "menuName": "右うらもも（上）",
+        "duration": 50,
+        "hasImageSlot": true,
+        "imageKey": null,
+        "showNextMenu": false
+      },
+      {
+        "id": "set-stretch-30min-7",
+        "order": 7,
+        "menuName": "レスト",
+        "duration": 10,
+        "hasImageSlot": false,
+        "imageKey": null,
+        "showNextMenu": true
+      },
+      {
+        "id": "set-stretch-30min-8",
+        "order": 8,
+        "menuName": "右うらもも（外）",
+        "duration": 50,
+        "hasImageSlot": true,
+        "imageKey": null,
+        "showNextMenu": false
+      },
+      {
+        "id": "set-stretch-30min-9",
+        "order": 9,
+        "menuName": "レスト",
+        "duration": 10,
+        "hasImageSlot": false,
+        "imageKey": null,
+        "showNextMenu": true
+      },
+      {
+        "id": "set-stretch-30min-10",
+        "order": 10,
+        "menuName": "右うらもも（内）",
+        "duration": 50,
+        "hasImageSlot": true,
+        "imageKey": null,
+        "showNextMenu": false
+      },
+      {
+        "id": "set-stretch-30min-11",
+        "order": 11,
+        "menuName": "レスト",
+        "duration": 10,
+        "hasImageSlot": false,
+        "imageKey": null,
+        "showNextMenu": true
+      },
+      {
+        "id": "set-stretch-30min-12",
+        "order": 12,
+        "menuName": "左うらもも（上）",
+        "duration": 50,
+        "hasImageSlot": true,
+        "imageKey": null,
+        "showNextMenu": false
+      },
+      {
+        "id": "set-stretch-30min-13",
+        "order": 13,
+        "menuName": "レスト",
+        "duration": 10,
+        "hasImageSlot": false,
+        "imageKey": null,
+        "showNextMenu": true
+      },
+      {
+        "id": "set-stretch-30min-14",
+        "order": 14,
+        "menuName": "左うらもも（外）",
+        "duration": 50,
+        "hasImageSlot": true,
+        "imageKey": null,
+        "showNextMenu": false
+      },
+      {
+        "id": "set-stretch-30min-15",
+        "order": 15,
+        "menuName": "レスト",
+        "duration": 10,
+        "hasImageSlot": false,
+        "imageKey": null,
+        "showNextMenu": true
+      },
+      {
+        "id": "set-stretch-30min-16",
+        "order": 16,
+        "menuName": "左うらもも（内）",
+        "duration": 50,
+        "hasImageSlot": true,
+        "imageKey": null,
+        "showNextMenu": false
+      },
+      {
+        "id": "set-stretch-30min-17",
+        "order": 17,
+        "menuName": "レスト",
+        "duration": 10,
+        "hasImageSlot": false,
+        "imageKey": null,
+        "showNextMenu": true
+      },
+      {
+        "id": "set-stretch-30min-18",
+        "order": 18,
+        "menuName": "右お尻",
+        "duration": 50,
+        "hasImageSlot": true,
+        "imageKey": null,
+        "showNextMenu": false
+      },
+      {
+        "id": "set-stretch-30min-19",
+        "order": 19,
+        "menuName": "レスト",
+        "duration": 10,
+        "hasImageSlot": false,
+        "imageKey": null,
+        "showNextMenu": true
+      },
+      {
+        "id": "set-stretch-30min-20",
+        "order": 20,
+        "menuName": "左お尻",
+        "duration": 50,
+        "hasImageSlot": true,
+        "imageKey": null,
+        "showNextMenu": false
+      },
+      {
+        "id": "set-stretch-30min-21",
+        "order": 21,
+        "menuName": "レスト",
+        "duration": 10,
+        "hasImageSlot": false,
+        "imageKey": null,
+        "showNextMenu": true
+      },
+      {
+        "id": "set-stretch-30min-22",
+        "order": 22,
+        "menuName": "右背中",
+        "duration": 50,
+        "hasImageSlot": true,
+        "imageKey": null,
+        "showNextMenu": false
+      },
+      {
+        "id": "set-stretch-30min-23",
+        "order": 23,
+        "menuName": "レスト",
+        "duration": 10,
+        "hasImageSlot": false,
+        "imageKey": null,
+        "showNextMenu": true
+      },
+      {
+        "id": "set-stretch-30min-24",
+        "order": 24,
+        "menuName": "左背中",
+        "duration": 50,
+        "hasImageSlot": true,
+        "imageKey": null,
+        "showNextMenu": false
+      },
+      {
+        "id": "set-stretch-30min-25",
+        "order": 25,
+        "menuName": "レスト",
+        "duration": 10,
+        "hasImageSlot": false,
+        "imageKey": null,
+        "showNextMenu": true
+      },
+      {
+        "id": "set-stretch-30min-26",
+        "order": 26,
+        "menuName": "右腸腰筋（両手）",
+        "duration": 50,
+        "hasImageSlot": true,
+        "imageKey": null,
+        "showNextMenu": false
+      },
+      {
+        "id": "set-stretch-30min-27",
+        "order": 27,
+        "menuName": "レスト",
+        "duration": 10,
+        "hasImageSlot": false,
+        "imageKey": null,
+        "showNextMenu": true
+      },
+      {
+        "id": "set-stretch-30min-28",
+        "order": 28,
+        "menuName": "右腸腰筋（片手）",
+        "duration": 50,
+        "hasImageSlot": true,
+        "imageKey": null,
+        "showNextMenu": false
+      },
+      {
+        "id": "set-stretch-30min-29",
+        "order": 29,
+        "menuName": "レスト",
+        "duration": 10,
+        "hasImageSlot": false,
+        "imageKey": null,
+        "showNextMenu": true
+      },
+      {
+        "id": "set-stretch-30min-30",
+        "order": 30,
+        "menuName": "左腸腰筋（両手）",
+        "duration": 50,
+        "hasImageSlot": true,
+        "imageKey": null,
+        "showNextMenu": false
+      },
+      {
+        "id": "set-stretch-30min-31",
+        "order": 31,
+        "menuName": "レスト",
+        "duration": 10,
+        "hasImageSlot": false,
+        "imageKey": null,
+        "showNextMenu": true
+      },
+      {
+        "id": "set-stretch-30min-32",
+        "order": 32,
+        "menuName": "左腸腰筋（片手）",
+        "duration": 50,
+        "hasImageSlot": true,
+        "imageKey": null,
+        "showNextMenu": false
+      },
+      {
+        "id": "set-stretch-30min-33",
+        "order": 33,
+        "menuName": "レスト",
+        "duration": 10,
+        "hasImageSlot": false,
+        "imageKey": null,
+        "showNextMenu": true
+      },
+      {
+        "id": "set-stretch-30min-34",
+        "order": 34,
+        "menuName": "右前もも",
+        "duration": 50,
+        "hasImageSlot": true,
+        "imageKey": null,
+        "showNextMenu": false
+      },
+      {
+        "id": "set-stretch-30min-35",
+        "order": 35,
+        "menuName": "レスト",
+        "duration": 10,
+        "hasImageSlot": false,
+        "imageKey": null,
+        "showNextMenu": true
+      },
+      {
+        "id": "set-stretch-30min-36",
+        "order": 36,
+        "menuName": "左前もも",
+        "duration": 50,
+        "hasImageSlot": true,
+        "imageKey": null,
+        "showNextMenu": false
+      },
+      {
+        "id": "set-stretch-30min-37",
+        "order": 37,
+        "menuName": "レスト",
+        "duration": 10,
+        "hasImageSlot": false,
+        "imageKey": null,
+        "showNextMenu": true
+      },
+      {
+        "id": "set-stretch-30min-38",
+        "order": 38,
+        "menuName": "右胸・体側",
+        "duration": 50,
+        "hasImageSlot": true,
+        "imageKey": null,
+        "showNextMenu": false
+      },
+      {
+        "id": "set-stretch-30min-39",
+        "order": 39,
+        "menuName": "レスト",
+        "duration": 10,
+        "hasImageSlot": false,
+        "imageKey": null,
+        "showNextMenu": true
+      },
+      {
+        "id": "set-stretch-30min-40",
+        "order": 40,
+        "menuName": "左胸・体側",
+        "duration": 50,
+        "hasImageSlot": true,
+        "imageKey": null,
+        "showNextMenu": false
+      },
+      {
+        "id": "set-stretch-30min-41",
+        "order": 41,
+        "menuName": "レスト",
+        "duration": 10,
+        "hasImageSlot": false,
+        "imageKey": null,
+        "showNextMenu": true
+      },
+      {
+        "id": "set-stretch-30min-42",
+        "order": 42,
+        "menuName": "寝て脚抱えて右尻",
+        "duration": 50,
+        "hasImageSlot": true,
+        "imageKey": null,
+        "showNextMenu": false
+      },
+      {
+        "id": "set-stretch-30min-43",
+        "order": 43,
+        "menuName": "レスト",
+        "duration": 10,
+        "hasImageSlot": false,
+        "imageKey": null,
+        "showNextMenu": true
+      },
+      {
+        "id": "set-stretch-30min-44",
+        "order": 44,
+        "menuName": "寝て脚伸ばして右裏もも",
+        "duration": 50,
+        "hasImageSlot": true,
+        "imageKey": null,
+        "showNextMenu": false
+      },
+      {
+        "id": "set-stretch-30min-45",
+        "order": 45,
+        "menuName": "レスト",
+        "duration": 10,
+        "hasImageSlot": false,
+        "imageKey": null,
+        "showNextMenu": true
+      },
+      {
+        "id": "set-stretch-30min-46",
+        "order": 46,
+        "menuName": "寝て脚倒して右尻",
+        "duration": 50,
+        "hasImageSlot": true,
+        "imageKey": null,
+        "showNextMenu": false
+      },
+      {
+        "id": "set-stretch-30min-47",
+        "order": 47,
+        "menuName": "レスト",
+        "duration": 10,
+        "hasImageSlot": false,
+        "imageKey": null,
+        "showNextMenu": true
+      },
+      {
+        "id": "set-stretch-30min-48",
+        "order": 48,
+        "menuName": "寝て脚抱えて左尻",
+        "duration": 50,
+        "hasImageSlot": true,
+        "imageKey": null,
+        "showNextMenu": false
+      },
+      {
+        "id": "set-stretch-30min-49",
+        "order": 49,
+        "menuName": "レスト",
+        "duration": 10,
+        "hasImageSlot": false,
+        "imageKey": null,
+        "showNextMenu": true
+      },
+      {
+        "id": "set-stretch-30min-50",
+        "order": 50,
+        "menuName": "寝て脚伸ばして左裏もも",
+        "duration": 50,
+        "hasImageSlot": true,
+        "imageKey": null,
+        "showNextMenu": false
+      },
+      {
+        "id": "set-stretch-30min-51",
+        "order": 51,
+        "menuName": "レスト",
+        "duration": 10,
+        "hasImageSlot": false,
+        "imageKey": null,
+        "showNextMenu": true
+      },
+      {
+        "id": "set-stretch-30min-52",
+        "order": 52,
+        "menuName": "寝て脚倒して左尻",
+        "duration": 50,
+        "hasImageSlot": true,
+        "imageKey": null,
+        "showNextMenu": false
+      },
+      {
+        "id": "set-stretch-30min-53",
+        "order": 53,
+        "menuName": "レスト",
+        "duration": 10,
+        "hasImageSlot": false,
+        "imageKey": null,
+        "showNextMenu": true
+      },
+      {
+        "id": "set-stretch-30min-54",
+        "order": 54,
+        "menuName": "寝て体を伸ばす",
+        "duration": 50,
+        "hasImageSlot": true,
+        "imageKey": null,
+        "showNextMenu": false
+      },
+      {
+        "id": "set-stretch-30min-55",
+        "order": 55,
+        "menuName": "レスト",
+        "duration": 10,
+        "hasImageSlot": false,
+        "imageKey": null,
+        "showNextMenu": true
+      },
+      {
+        "id": "set-stretch-30min-56",
+        "order": 56,
+        "menuName": "深呼吸",
+        "duration": 50,
+        "hasImageSlot": true,
+        "imageKey": null,
+        "showNextMenu": false
+      },
+      {
+        "id": "set-stretch-30min-57",
+        "order": 57,
+        "menuName": "レスト",
+        "duration": 10,
+        "hasImageSlot": false,
+        "imageKey": null,
+        "showNextMenu": true
+      },
+      {
+        "id": "set-stretch-30min-58",
+        "order": 58,
+        "menuName": "腕・脚を揺らす",
+        "duration": 50,
+        "hasImageSlot": true,
+        "imageKey": null,
+        "showNextMenu": false
+      }
+    ]
+  }
+]);
+
+      const DEFAULT_SETTINGS = {
+        pipHeightPercent: 34,
+        showPipGuide: true,
+        flashEnabled: true,
+        flashColor: '#10b981',
+        soundEnabled: true,
+        countdownBeepEnabled: true,
+        soundVolume: 0.7,
+        imageFit: 'contain',
+        wakeLockEnabled: true
+      };
+
+      const STORAGE_KEYS = {
+        SETS: 'bgtimer_sets_v1',
+        SETTINGS: 'bgtimer_settings_v1',
+        ACTIVE_SET: 'bgtimer_active_set_v1'
+      };
+
+      const memoryFallback = {};
+      function safeGetItem(key) {
+        try {
+          return localStorage.getItem(key);
+        } catch (_) {
+          return memoryFallback[key] || null;
+        }
+      }
+      function safeSetItem(key, val) {
+        try {
+          localStorage.setItem(key, val);
+        } catch (_) {
+          memoryFallback[key] = val;
+        }
+      }
+
+      const IMAGE_DB_NAME = 'backgroundtimer_images_db';
+      const IMAGE_STORE_NAME = 'images';
+      const memoryImages = new Map();
+      let dbPromise = null;
+
+      function openImageDB() {
+        if (dbPromise) return dbPromise;
+        dbPromise = new Promise((resolve) => {
+          try {
+            if (!('indexedDB' in window)) {
+              resolve(null);
+              return;
+            }
+            const req = indexedDB.open(IMAGE_DB_NAME, 1);
+            req.onupgradeneeded = (e) => {
+              const db = e.target.result;
+              if (!db.objectStoreNames.contains(IMAGE_STORE_NAME)) {
+                db.createObjectStore(IMAGE_STORE_NAME);
+              }
+            };
+            req.onsuccess = (e) => resolve(e.target.result);
+            req.onerror = () => resolve(null);
+          } catch (_) {
+            resolve(null);
+          }
+        });
+        return dbPromise;
+      }
+
+      async function saveImageToDB(key, dataUrl) {
+        memoryImages.set(key, dataUrl);
+        const db = await openImageDB();
+        if (!db) return;
+        return new Promise((resolve) => {
+          try {
+            const tx = db.transaction(IMAGE_STORE_NAME, 'readwrite');
+            tx.objectStore(IMAGE_STORE_NAME).put(dataUrl, key);
+            tx.oncomplete = () => resolve();
+            tx.onerror = () => resolve();
+          } catch (_) {
+            resolve();
+          }
+        });
+      }
+
+      async function getImageFromDB(key) {
+        if (!key) return null;
+        if (memoryImages.has(key)) return memoryImages.get(key);
+        const db = await openImageDB();
+        if (!db) return null;
+        return new Promise((resolve) => {
+          try {
+            const tx = db.transaction(IMAGE_STORE_NAME, 'readonly');
+            const req = tx.objectStore(IMAGE_STORE_NAME).get(key);
+            req.onsuccess = () => {
+              if (req.result) memoryImages.set(key, req.result);
+              resolve(req.result || null);
+            };
+            req.onerror = () => resolve(null);
+          } catch (_) {
+            resolve(null);
+          }
+        });
+      }
+
+      async function deleteImageFromDB(key) {
+        if (!key) return;
+        memoryImages.delete(key);
+        const db = await openImageDB();
+        if (!db) return;
+        return new Promise((resolve) => {
+          try {
+            const tx = db.transaction(IMAGE_STORE_NAME, 'readwrite');
+            tx.objectStore(IMAGE_STORE_NAME).delete(key);
+            tx.oncomplete = () => resolve();
+            tx.onerror = () => resolve();
+          } catch (_) {
+            resolve();
+          }
+        });
+      }
+
+      function compressImageFile(file) {
+        return new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = (ev) => {
+            const img = new Image();
+            img.onload = () => {
+              const maxDim = 1000;
+              let w = img.width;
+              let h = img.height;
+              if (w > maxDim || h > maxDim) {
+                if (w > h) {
+                  h = Math.round((h * maxDim) / w);
+                  w = maxDim;
+                } else {
+                  w = Math.round((w * maxDim) / h);
+                  h = maxDim;
+                }
+              }
+              const canvas = document.createElement('canvas');
+              canvas.width = w;
+              canvas.height = h;
+              const ctx = canvas.getContext('2d');
+              ctx.drawImage(img, 0, 0, w, h);
+              resolve(canvas.toDataURL('image/jpeg', 0.82));
+            };
+            img.onerror = reject;
+            img.src = ev.target.result;
+          };
+          reader.onerror = reject;
+          reader.readAsDataURL(file);
+        });
+      }
+
+      let sets = [];
+      let settings = { ...DEFAULT_SETTINGS };
+      let activeSetId = '';
+      let currentStepIndex = 0;
+      let remainingSeconds = 50;
+      let isRunning = false;
+      let timerInterval = null;
+      let wakeLockSentinel = null;
+      let tempEditImageData = null;
+      let tempEditImageCleared = false;
+
+      function loadState() {
+        const rawSets = safeGetItem(STORAGE_KEYS.SETS);
+        if (rawSets) {
+          try {
+            const parsed = JSON.parse(rawSets);
+            if (Array.isArray(parsed) && parsed.length > 0) sets = parsed;
+          } catch (_) {}
+        }
+        if (sets.length === 0) sets = createDefaultData();
+
+        const rawSettings = safeGetItem(STORAGE_KEYS.SETTINGS);
+        if (rawSettings) {
+          try {
+            settings = { ...DEFAULT_SETTINGS, ...JSON.parse(rawSettings) };
+          } catch (_) {}
+        }
+
+        const savedActiveId = safeGetItem(STORAGE_KEYS.ACTIVE_SET);
+        if (savedActiveId && sets.some(s => s.id === savedActiveId)) {
+          activeSetId = savedActiveId;
+        } else {
+          activeSetId = sets[0].id;
+        }
+      }
+
+      function persistSets() {
+        safeSetItem(STORAGE_KEYS.SETS, JSON.stringify(sets));
+      }
+      function persistSettings() {
+        safeSetItem(STORAGE_KEYS.SETTINGS, JSON.stringify(settings));
+      }
+      function persistActiveSet() {
+        safeSetItem(STORAGE_KEYS.ACTIVE_SET, activeSetId);
+      }
+
+      function getActiveSet() {
+        return sets.find(s => s.id === activeSetId) || sets[0];
+      }
+
+      function showToast(msg, type = 'info') {
+        const container = document.getElementById('toastContainer');
+        const el = document.createElement('div');
+        const colorClass = type === 'error'
+          ? 'bg-rose-950/90 border-rose-500/50 text-rose-200'
+          : 'bg-slate-800/95 border-emerald-500/40 text-slate-100';
+        el.className = `px-4 py-2.5 rounded-xl border text-xs font-semibold shadow-xl backdrop-blur-md transition-all duration-300 ${colorClass}`;
+        el.textContent = msg;
+        container.appendChild(el);
+        setTimeout(() => {
+          el.style.opacity = '0';
+          setTimeout(() => el.remove(), 300);
+        }, 2500);
+      }
+
+      function openDialog({ title, message, withInput = false, defaultValue = '', confirmText = 'OK', danger = false }) {
+        return new Promise((resolve) => {
+          const modal = document.getElementById('dialogModal');
+          const titleEl = document.getElementById('dialogTitle');
+          const msgEl = document.getElementById('dialogMessage');
+          const inputEl = document.getElementById('dialogInput');
+          const cancelBtn = document.getElementById('dialogCancelBtn');
+          const confirmBtn = document.getElementById('dialogConfirmBtn');
+
+          titleEl.textContent = title;
+          msgEl.textContent = message;
+          if (withInput) {
+            inputEl.classList.remove('hidden');
+            inputEl.value = defaultValue;
+          } else {
+            inputEl.classList.add('hidden');
+          }
+
+          confirmBtn.textContent = confirmText;
+          confirmBtn.className = danger
+            ? 'flex-1 py-2.5 rounded-xl bg-rose-500 text-xs font-extrabold text-white'
+            : 'flex-1 py-2.5 rounded-xl bg-emerald-500 text-xs font-extrabold text-slate-950';
+
+          modal.classList.remove('hidden');
+          if (withInput) setTimeout(() => inputEl.focus(), 50);
+
+          const cleanup = (val) => {
+            modal.classList.add('hidden');
+            cancelBtn.onclick = null;
+            confirmBtn.onclick = null;
+            resolve(val);
+          };
+
+          cancelBtn.onclick = () => cleanup(null);
+          confirmBtn.onclick = () => cleanup(withInput ? inputEl.value.trim() : true);
+        });
+      }
+
+      function updateWakeLockUI(active, supported = true) {
+        const badge = document.getElementById('wakeLockBadge');
+        const dot = document.getElementById('wakeLockDot');
+        const text = document.getElementById('wakeLockText');
+        if (!supported) {
+          dot.className = 'w-1.5 h-1.5 rounded-full bg-amber-500';
+          text.textContent = '非対応環境';
+          badge.className = 'inline-flex items-center gap-1 text-[11px] font-medium px-2 py-1 rounded-full bg-slate-800/90 text-slate-400 border border-slate-700/60';
+          return;
+        }
+        if (active) {
+          dot.className = 'w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse';
+          text.textContent = 'スリープ防止中';
+          badge.className = 'inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-1 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30';
+        } else {
+          dot.className = 'w-1.5 h-1.5 rounded-full bg-slate-500';
+          text.textContent = 'スリープ許可';
+          badge.className = 'inline-flex items-center gap-1 text-[11px] font-medium px-2 py-1 rounded-full bg-slate-800/90 text-slate-400 border border-slate-700/60';
+        }
+      }
+
+      async function requestWakeLock() {
+        if (!settings.wakeLockEnabled) return;
+        if (!('wakeLock' in navigator)) {
+          updateWakeLockUI(false, false);
+          return;
+        }
+        try {
+          if (wakeLockSentinel) return;
+          wakeLockSentinel = await navigator.wakeLock.request('screen');
+          wakeLockSentinel.addEventListener('release', () => {
+            wakeLockSentinel = null;
+            updateWakeLockUI(false, true);
+          });
+          updateWakeLockUI(true, true);
+        } catch (_) {
+          updateWakeLockUI(false, true);
+        }
+      }
+
+      async function releaseWakeLock() {
+        if (wakeLockSentinel) {
+          try {
+            await wakeLockSentinel.release();
+          } catch (_) {}
+          wakeLockSentinel = null;
+        }
+        updateWakeLockUI(false, 'wakeLock' in navigator);
+      }
+
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible' && isRunning) {
+          requestWakeLock();
+        }
+      });
+
+      let audioCtx = null;
+
+      function ensureAudioSessionAndContext() {
+        try {
+          if (navigator.audioSession && navigator.audioSession.type !== 'ambient') {
+            navigator.audioSession.type = 'ambient';
+          }
+        } catch (_) {}
+        try {
+          const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+          if (!AudioContextClass) return null;
+          if (!audioCtx) {
+            audioCtx = new AudioContextClass();
+          }
+          if (audioCtx.state === 'suspended') {
+            audioCtx.resume().catch(() => {});
+          }
+          return audioCtx;
+        } catch (_) {
+          return null;
+        }
+      }
+
+      function playTone(freq, startOffset, duration, volumeScale = 1.0, type = 'sine') {
+        const ctx = ensureAudioSessionAndContext();
+        if (!ctx) return;
+        try {
+          const now = ctx.currentTime + startOffset;
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          const vol = Math.max(0.02, Math.min(1.0, (settings.soundVolume ?? 0.7) * volumeScale));
+
+          osc.type = type;
+          osc.frequency.setValueAtTime(freq, now);
+
+          gain.gain.setValueAtTime(0.001, now);
+          gain.gain.exponentialRampToValueAtTime(vol, now + 0.015);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now);
+          osc.stop(now + duration + 0.02);
+        } catch (_) {}
+      }
+
+      function playCountdownBeep(force = false) {
+        if (!force && (!settings.soundEnabled || !settings.countdownBeepEnabled)) return;
+        playTone(880, 0, 0.12, 0.55, 'sine');
+      }
+
+      function playTransitionChime(force = false) {
+        if (!force && !settings.soundEnabled) return;
+        playTone(659.25, 0, 0.22, 0.75, 'sine');     // E5
+        playTone(987.77, 0.12, 0.36, 0.85, 'sine');  // B5
+      }
+
+      function playCompleteChime(force = false) {
+        if (!force && !settings.soundEnabled) return;
+        playTone(523.25, 0, 0.2, 0.7, 'sine');      // C5
+        playTone(659.25, 0.12, 0.2, 0.75, 'sine');  // E5
+        playTone(783.99, 0.24, 0.45, 0.9, 'sine');  // G5
+      }
+
+      function triggerFlash(force = false) {
+        if (!settings.flashEnabled && !force) return;
+        const overlay = document.getElementById('flashOverlay');
+        overlay.style.backgroundColor = settings.flashColor || '#10b981';
+        overlay.classList.remove('animate-flash');
+        void overlay.offsetWidth;
+        overlay.classList.add('animate-flash');
+      }
+
+      function formatMMSS(totalSec) {
+        const s = Math.max(0, Math.floor(totalSec));
+        const m = Math.floor(s / 60);
+        const r = s % 60;
+        return `${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`;
+      }
+
+      async function renderTimerView() {
+        const set = getActiveSet();
+        const steps = set.steps;
+
+        const select = document.getElementById('timerSetSelect');
+        select.innerHTML = sets.map(s => `<option value="${s.id}" ${s.id === activeSetId ? 'selected' : ''}>${escapeHtml(s.name)}</option>`).join('');
+
+        const pipSpacer = document.getElementById('pipSpacer');
+        pipSpacer.style.height = `${settings.pipHeightPercent}%`;
+        const pipGuide = document.getElementById('pipGuideBox');
+        if (settings.showPipGuide && settings.pipHeightPercent >= 16) {
+          pipGuide.classList.remove('hidden');
+        } else {
+          pipGuide.classList.add('hidden');
+        }
+
+        if (!steps || steps.length === 0) {
+          document.getElementById('currentMenuTitle').textContent = 'メニューがありません';
+          document.getElementById('countdownDisplay').textContent = '0';
+          document.getElementById('nextMenuCard').classList.add('hidden');
+          return;
+        }
+
+        if (currentStepIndex >= steps.length) currentStepIndex = 0;
+        const step = steps[currentStepIndex];
+
+        const totalDuration = steps.reduce((acc, st) => acc + (st.duration || 0), 0);
+        let remainTotal = remainingSeconds;
+        for (let i = currentStepIndex + 1; i < steps.length; i++) {
+          remainTotal += steps[i].duration || 0;
+        }
+        const elapsedTotal = Math.max(0, totalDuration - remainTotal);
+        const overallPct = totalDuration > 0 ? Math.min(100, (elapsedTotal / totalDuration) * 100) : 0;
+
+        document.getElementById('overallStepLabel').textContent = `ステップ ${currentStepIndex + 1} / ${steps.length}`;
+        document.getElementById('overallRemainLabel').textContent = `全体残り ${formatMMSS(remainTotal)}`;
+        document.getElementById('overallProgressBar').style.width = `${overallPct}%`;
+
+        document.getElementById('currentOrderBadge').textContent = `#${step.order}`;
+        document.getElementById('currentMenuTitle').textContent = step.menuName;
+        document.getElementById('countdownDisplay').textContent = String(remainingSeconds);
+
+        const stepPct = step.duration > 0 ? Math.min(100, (remainingSeconds / step.duration) * 100) : 0;
+        document.getElementById('stepProgressBar').style.width = `${stepPct}%`;
+
+        const bgImg = document.getElementById('currentBgImage');
+        const noImg = document.getElementById('noImagePlaceholder');
+        const imgBadge = document.getElementById('imageStatusBadge');
+        bgImg.style.objectFit = settings.imageFit || 'contain';
+
+        if (step.imageKey) {
+          const dataUrl = await getImageFromDB(step.imageKey);
+          if (dataUrl) {
+            bgImg.src = dataUrl;
+            bgImg.classList.remove('opacity-0');
+            bgImg.classList.add('opacity-100');
+            noImg.classList.add('hidden');
+            imgBadge.classList.add('hidden');
+          } else {
+            bgImg.classList.remove('opacity-100');
+            bgImg.classList.add('opacity-0');
+            noImg.classList.remove('hidden');
+            imgBadge.classList.toggle('hidden', !step.hasImageSlot);
+          }
+        } else {
+          bgImg.removeAttribute('src');
+          bgImg.classList.remove('opacity-100');
+          bgImg.classList.add('opacity-0');
+          noImg.classList.remove('hidden');
+          imgBadge.classList.toggle('hidden', !step.hasImageSlot);
+        }
+
+        const nextCard = document.getElementById('nextMenuCard');
+        const nextStep = steps[currentStepIndex + 1];
+        if (step.showNextMenu && nextStep) {
+          nextCard.classList.remove('hidden');
+          document.getElementById('nextMenuName').textContent = nextStep.menuName;
+          document.getElementById('nextMenuDuration').textContent = `${nextStep.duration}秒`;
+          const nextImgEl = document.getElementById('nextMenuImage');
+          const nextNoImgEl = document.getElementById('nextMenuNoImg');
+          if (nextStep.imageKey) {
+            const nextDataUrl = await getImageFromDB(nextStep.imageKey);
+            if (nextDataUrl) {
+              nextImgEl.src = nextDataUrl;
+              nextImgEl.classList.remove('hidden');
+              nextNoImgEl.classList.add('hidden');
+            } else {
+              nextImgEl.classList.add('hidden');
+              nextNoImgEl.classList.remove('hidden');
+            }
+          } else {
+            nextImgEl.classList.add('hidden');
+            nextNoImgEl.classList.remove('hidden');
+          }
+        } else {
+          nextCard.classList.add('hidden');
+        }
+
+        const iconPlay = document.getElementById('iconPlay');
+        const iconPause = document.getElementById('iconPause');
+        const label = document.getElementById('playPauseLabel');
+        const btn = document.getElementById('btnPlayPause');
+        if (isRunning) {
+          iconPlay.classList.add('hidden');
+          iconPause.classList.remove('hidden');
+          label.textContent = '一時停止';
+          btn.className = 'flex-1 max-w-[180px] h-14 rounded-2xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold text-base shadow-lg shadow-amber-500/20 flex items-center justify-center gap-2 active:scale-95 transition';
+        } else {
+          iconPlay.classList.remove('hidden');
+          iconPause.classList.add('hidden');
+          label.textContent = 'スタート';
+          btn.className = 'flex-1 max-w-[180px] h-14 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-base shadow-lg shadow-emerald-500/25 flex items-center justify-center gap-2 active:scale-95 transition';
+        }
+      }
+
+      function stopTimer() {
+        if (timerInterval) {
+          clearInterval(timerInterval);
+          timerInterval = null;
+        }
+        isRunning = false;
+        releaseWakeLock();
+        renderTimerView();
+      }
+
+      function startTimer() {
+        const set = getActiveSet();
+        if (!set || set.steps.length === 0) return;
+        if (timerInterval) clearInterval(timerInterval);
+        ensureAudioSessionAndContext();
+        isRunning = true;
+        requestWakeLock();
+        renderTimerView();
+
+        timerInterval = setInterval(() => {
+          remainingSeconds -= 1;
+          if (remainingSeconds <= 0) {
+            const steps = getActiveSet().steps;
+            if (currentStepIndex + 1 < steps.length) {
+              currentStepIndex += 1;
+              remainingSeconds = steps[currentStepIndex].duration;
+              triggerFlash();
+              playTransitionChime();
+              renderTimerView();
+            } else {
+              remainingSeconds = 0;
+              triggerFlash();
+              playCompleteChime();
+              stopTimer();
+              showToast('お疲れさまでした！セット完了です');
+            }
+          } else {
+            if (remainingSeconds <= 3 && remainingSeconds >= 1) {
+              playCountdownBeep();
+            }
+            renderTimerView();
+          }
+        }, 1000);
+      }
+
+      function resetTimerToStart() {
+        stopTimer();
+        const set = getActiveSet();
+        currentStepIndex = 0;
+        remainingSeconds = set.steps[0] ? set.steps[0].duration : 0;
+        renderTimerView();
+      }
+
+      function jumpStep(delta) {
+        const steps = getActiveSet().steps;
+        if (!steps || steps.length === 0) return;
+        const nextIdx = Math.max(0, Math.min(steps.length - 1, currentStepIndex + delta));
+        if (nextIdx === currentStepIndex && delta !== 0) return;
+        currentStepIndex = nextIdx;
+        remainingSeconds = steps[currentStepIndex].duration;
+        renderTimerView();
+      }
+
+      function escapeHtml(str) {
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+
+      async function renderEditorView() {
+        const select = document.getElementById('editorSetSelect');
+        select.innerHTML = sets.map(s => `<option value="${s.id}" ${s.id === activeSetId ? 'selected' : ''}>${escapeHtml(s.name)}</option>`).join('');
+
+        const listEl = document.getElementById('editorStepList');
+        const set = getActiveSet();
+        if (!set || set.steps.length === 0) {
+          listEl.innerHTML = `<div class="rounded-2xl border border-dashed border-slate-800 p-6 text-center text-xs text-slate-500">メニューがありません。「+ メニュー追加」から登録してください。</div>`;
+          return;
+        }
+
+        const cards = await Promise.all(set.steps.map(async (step, idx) => {
+          const thumbUrl = step.imageKey ? await getImageFromDB(step.imageKey) : null;
+          const imgHtml = thumbUrl
+            ? `<img src="${thumbUrl}" alt="" class="w-full h-full object-cover" />`
+            : `<span class="text-[10px] text-slate-500">${step.hasImageSlot ? '未登録' : '画像なし'}</span>`;
+
+          return `
+            <div class="rounded-2xl bg-slate-900 border border-slate-800 p-3 flex items-center gap-3">
+              <div class="flex flex-col gap-1 shrink-0">
+                <button type="button" data-action="move-up" data-idx="${idx}" ${idx === 0 ? 'disabled' : ''} class="w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-30 text-xs flex items-center justify-center">▲</button>
+                <button type="button" data-action="move-down" data-idx="${idx}" ${idx === set.steps.length - 1 ? 'disabled' : ''} class="w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-30 text-xs flex items-center justify-center">▼</button>
+              </div>
+              <div class="w-14 h-14 rounded-xl bg-slate-950 border border-slate-800 overflow-hidden flex items-center justify-center shrink-0">
+                ${imgHtml}
+              </div>
+              <div class="flex-1 min-w-0">
+                <div class="flex items-center gap-1.5">
+                  <span class="text-[11px] font-bold text-emerald-400">#${step.order}</span>
+                  <span class="text-sm font-bold text-white truncate">${escapeHtml(step.menuName)}</span>
+                </div>
+                <div class="flex flex-wrap items-center gap-2 mt-1 text-[11px] text-slate-400">
+                  <span class="tabular-nums font-semibold text-slate-300">${step.duration}秒</span>
+                  <span>•</span>
+                  <span class="${step.showNextMenu ? 'text-cyan-400 font-semibold' : 'text-slate-500'}">
+                    次表示: ${step.showNextMenu ? 'あり' : 'なし'}
+                  </span>
+                </div>
+              </div>
+              <div class="flex items-center gap-1.5 shrink-0">
+                <button type="button" data-action="edit" data-idx="${idx}" class="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 border border-slate-700">編集</button>
+                <button type="button" data-action="delete" data-idx="${idx}" class="px-2.5 py-1.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-xs font-semibold text-rose-300 border border-rose-500/30">削除</button>
+              </div>
+            </div>
+          `;
+        }));
+
+        listEl.innerHTML = cards.join('');
+      }
+
+      function normalizeOrders(set) {
+        set.steps.forEach((st, i) => {
+          st.order = i + 1;
+        });
+      }
+
+      function openStepModal(stepIndex = null) {
+        const modal = document.getElementById('stepModal');
+        const set = getActiveSet();
+        const isEdit = stepIndex !== null && set.steps[stepIndex];
+        const step = isEdit ? set.steps[stepIndex] : null;
+
+        document.getElementById('stepModalTitle').textContent = isEdit ? `メニュー #${step.order} を編集` : '新しいメニューを追加';
+        document.getElementById('editStepId').value = isEdit ? step.id : '';
+        document.getElementById('editStepName').value = isEdit ? step.menuName : '';
+        document.getElementById('editStepDuration').value = isEdit ? step.duration : 50;
+        document.getElementById('editStepShowNext').checked = isEdit ? !!step.showNextMenu : false;
+        document.getElementById('editStepImageInput').value = '';
+
+        tempEditImageData = null;
+        tempEditImageCleared = false;
+
+        const preview = document.getElementById('editStepImagePreview');
+        const noImgText = document.getElementById('editStepNoImgText');
+        if (isEdit && step.imageKey) {
+          getImageFromDB(step.imageKey).then((dataUrl) => {
+            if (dataUrl) {
+              preview.src = dataUrl;
+              preview.classList.remove('hidden');
+              noImgText.classList.add('hidden');
+            } else {
+              preview.classList.add('hidden');
+              noImgText.classList.remove('hidden');
+            }
+          });
+        } else {
+          preview.classList.add('hidden');
+          noImgText.classList.remove('hidden');
+        }
+
+        modal.classList.remove('hidden');
+      }
+
+      function switchTab(tabName) {
+        ['timer', 'editor', 'settings'].forEach((t) => {
+          const sec = document.getElementById(`view-${t}`);
+          if (t === tabName) {
+            sec.classList.remove('hidden');
+            sec.classList.add('flex');
+          } else {
+            sec.classList.add('hidden');
+            sec.classList.remove('flex');
+          }
+        });
+        document.querySelectorAll('.nav-tab-btn').forEach((btn) => {
+          const active = btn.dataset.tab === tabName;
+          btn.classList.toggle('text-emerald-400', active);
+          btn.classList.toggle('text-slate-400', !active);
+        });
+        if (tabName === 'timer') renderTimerView();
+        if (tabName === 'editor') renderEditorView();
+      }
+
+      function syncSettingsUI() {
+        document.getElementById('settingPipHeight').value = settings.pipHeightPercent;
+        document.getElementById('settingPipHeightVal').textContent = `${settings.pipHeightPercent}%`;
+        document.getElementById('settingShowPipGuide').checked = settings.showPipGuide;
+        document.getElementById('settingFlashEnabled').checked = settings.flashEnabled;
+        document.getElementById('settingSoundEnabled').checked = settings.soundEnabled;
+        document.getElementById('settingCountdownBeep').checked = settings.countdownBeepEnabled;
+        const volPct = Math.round((settings.soundVolume ?? 0.7) * 100);
+        document.getElementById('settingSoundVolume').value = volPct;
+        document.getElementById('settingSoundVolumeVal').textContent = `${volPct}%`;
+        document.getElementById('settingImageFit').value = settings.imageFit;
+        document.getElementById('settingWakeLock').checked = settings.wakeLockEnabled;
+
+        document.querySelectorAll('.flash-color-btn').forEach((btn) => {
+          const selected = btn.dataset.flashColor === settings.flashColor;
+          btn.classList.toggle('border-white', selected);
+          btn.classList.toggle('border-transparent', !selected);
+        });
+      }
+
+      function bindEvents() {
+        document.querySelectorAll('.nav-tab-btn').forEach((btn) => {
+          btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+        });
+
+        document.getElementById('btnPlayPause').addEventListener('click', () => {
+          if (isRunning) stopTimer();
+          else startTimer();
+        });
+        document.getElementById('btnReset').addEventListener('click', resetTimerToStart);
+        document.getElementById('btnPrev').addEventListener('click', () => jumpStep(-1));
+        document.getElementById('btnNext').addEventListener('click', () => jumpStep(1));
+        document.getElementById('btnTestFlashQuick').addEventListener('click', () => triggerFlash(true));
+        document.getElementById('btnTestSoundQuick').addEventListener('click', () => {
+          ensureAudioSessionAndContext();
+          playTransitionChime(true);
+          showToast('効果音をテスト再生しました');
+        });
+
+        const onSetChange = (newId) => {
+          stopTimer();
+          activeSetId = newId;
+          persistActiveSet();
+          const set = getActiveSet();
+          currentStepIndex = 0;
+          remainingSeconds = set.steps[0] ? set.steps[0].duration : 0;
+          renderTimerView();
+          renderEditorView();
+        };
+        document.getElementById('timerSetSelect').addEventListener('change', (e) => onSetChange(e.target.value));
+        document.getElementById('editorSetSelect').addEventListener('change', (e) => onSetChange(e.target.value));
+
+        document.getElementById('btnNewSet').addEventListener('click', async () => {
+          const name = await openDialog({ title: '新規セット作成', message: '新しいセット名を入力してください。', withInput: true, defaultValue: `ストレッチ${sets.length + 1}` });
+          if (!name) return;
+          const newSet = {
+            id: `set-${Date.now()}`,
+            name,
+            steps: [{ id: `st-${Date.now()}`, order: 1, menuName: 'ストレッチ開始', duration: 30, hasImageSlot: true, imageKey: null, showNextMenu: false }]
+          };
+          sets.push(newSet);
+          persistSets();
+          onSetChange(newSet.id);
+          showToast(`「${name}」を作成しました`);
+        });
+
+        document.getElementById('btnRenameSet').addEventListener('click', async () => {
+          const set = getActiveSet();
+          const name = await openDialog({ title: 'セット名を変更', message: '新しいセット名を入力してください。', withInput: true, defaultValue: set.name });
+          if (!name) return;
+          set.name = name;
+          persistSets();
+          renderTimerView();
+          renderEditorView();
+          showToast('セット名を変更しました');
+        });
+
+        document.getElementById('btnDeleteSet').addEventListener('click', async () => {
+          if (sets.length <= 1) {
+            showToast('最後のセットは削除できません', 'error');
+            return;
+          }
+          const set = getActiveSet();
+          const ok = await openDialog({ title: 'セットを削除', message: `「${set.name}」を削除しますか？`, confirmText: '削除する', danger: true });
+          if (!ok) return;
+          for (const st of set.steps) {
+            if (st.imageKey) await deleteImageFromDB(st.imageKey);
+          }
+          sets = sets.filter(s => s.id !== set.id);
+          persistSets();
+          onSetChange(sets[0].id);
+          showToast('セットを削除しました');
+        });
+
+        document.getElementById('btnAddStep').addEventListener('click', () => openStepModal(null));
+
+        document.getElementById('editorStepList').addEventListener('click', async (e) => {
+          const btn = e.target.closest('button[data-action]');
+          if (!btn) return;
+          const action = btn.dataset.action;
+          const idx = Number(btn.dataset.idx);
+          const set = getActiveSet();
+          if (Number.isNaN(idx) || !set.steps[idx]) return;
+
+          if (action === 'move-up' && idx > 0) {
+            [set.steps[idx - 1], set.steps[idx]] = [set.steps[idx], set.steps[idx - 1]];
+            normalizeOrders(set);
+            persistSets();
+            renderEditorView();
+            resetTimerToStart();
+          } else if (action === 'move-down' && idx < set.steps.length - 1) {
+            [set.steps[idx], set.steps[idx + 1]] = [set.steps[idx + 1], set.steps[idx]];
+            normalizeOrders(set);
+            persistSets();
+            renderEditorView();
+            resetTimerToStart();
+          } else if (action === 'edit') {
+            openStepModal(idx);
+          } else if (action === 'delete') {
+            const st = set.steps[idx];
+            const ok = await openDialog({ title: 'メニュー削除', message: `「${st.menuName}」を削除しますか？`, confirmText: '削除', danger: true });
+            if (!ok) return;
+            if (st.imageKey) await deleteImageFromDB(st.imageKey);
+            set.steps.splice(idx, 1);
+            normalizeOrders(set);
+            persistSets();
+            renderEditorView();
+            resetTimerToStart();
+            showToast('メニューを削除しました');
+          }
+        });
+
+        const closeStepModal = () => document.getElementById('stepModal').classList.add('hidden');
+        document.getElementById('btnCloseStepModal').addEventListener('click', closeStepModal);
+        document.getElementById('btnCancelStepModal').addEventListener('click', closeStepModal);
+
+        document.getElementById('editStepImageInput').addEventListener('change', async (e) => {
+          const file = e.target.files && e.target.files[0];
+          if (!file) return;
+          try {
+            const compressed = await compressImageFile(file);
+            tempEditImageData = compressed;
+            tempEditImageCleared = false;
+            const preview = document.getElementById('editStepImagePreview');
+            preview.src = compressed;
+            preview.classList.remove('hidden');
+            document.getElementById('editStepNoImgText').classList.add('hidden');
+          } catch (_) {
+            showToast('画像の読み込みに失敗しました', 'error');
+          }
+        });
+
+        document.getElementById('btnClearStepImage').addEventListener('click', () => {
+          tempEditImageData = null;
+          tempEditImageCleared = true;
+          document.getElementById('editStepImagePreview').classList.add('hidden');
+          document.getElementById('editStepNoImgText').classList.remove('hidden');
+        });
+
+        document.getElementById('stepForm').addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const set = getActiveSet();
+          const stepId = document.getElementById('editStepId').value;
+          const menuName = document.getElementById('editStepName').value.trim();
+          const duration = Math.max(1, parseInt(document.getElementById('editStepDuration').value, 10) || 10);
+          const showNextMenu = document.getElementById('editStepShowNext').checked;
+
+          let targetStep = stepId ? set.steps.find(s => s.id === stepId) : null;
+          if (!targetStep) {
+            targetStep = {
+              id: `st-${Date.now()}`,
+              order: set.steps.length + 1,
+              menuName,
+              duration,
+              hasImageSlot: false,
+              imageKey: null,
+              showNextMenu
+            };
+            set.steps.push(targetStep);
+          } else {
+            targetStep.menuName = menuName;
+            targetStep.duration = duration;
+            targetStep.showNextMenu = showNextMenu;
+          }
+
+          if (tempEditImageCleared && targetStep.imageKey) {
+            await deleteImageFromDB(targetStep.imageKey);
+            targetStep.imageKey = null;
+            targetStep.hasImageSlot = false;
+          } else if (tempEditImageData) {
+            const key = targetStep.imageKey || `img-${targetStep.id}-${Date.now()}`;
+            await saveImageToDB(key, tempEditImageData);
+            targetStep.imageKey = key;
+            targetStep.hasImageSlot = true;
+          }
+
+          normalizeOrders(set);
+          persistSets();
+          closeStepModal();
+          renderEditorView();
+          resetTimerToStart();
+          showToast('メニューを保存しました');
+        });
+
+        const closeCsvModal = () => document.getElementById('csvModal').classList.add('hidden');
+        document.getElementById('btnImportCsvOpen').addEventListener('click', () => {
+          document.getElementById('csvModal').classList.remove('hidden');
+        });
+        document.getElementById('btnCloseCsvModal').addEventListener('click', closeCsvModal);
+        document.getElementById('btnCancelCsvModal').addEventListener('click', closeCsvModal);
+
+        document.getElementById('btnApplyCsv').addEventListener('click', () => {
+          const text = document.getElementById('csvTextarea').value.trim();
+          if (!text) return;
+          const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+          const grouped = new Map();
+
+          for (const line of lines) {
+            const cols = line.split(',').map(c => c.trim());
+            if (cols.length < 4) continue;
+            const [setName, orderStr, menuName, durStr, imgFlag = '', nextFlag = ''] = cols;
+            if (!setName || !menuName) continue;
+            const order = parseInt(orderStr, 10) || 1;
+            const duration = Math.max(1, parseInt(durStr, 10) || 30);
+            const hasImageSlot = imgFlag.includes('あり') || imgFlag.toLowerCase() === 'true' || imgFlag === '1';
+            const showNextMenu = nextFlag.includes('あり') || nextFlag.toLowerCase() === 'true' || nextFlag === '1';
+
+            if (!grouped.has(setName)) grouped.set(setName, []);
+            grouped.get(setName).push({
+              id: `st-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+              order,
+              menuName,
+              duration,
+              hasImageSlot,
+              imageKey: null,
+              showNextMenu
+            });
+          }
+
+          if (grouped.size === 0) {
+            showToast('有効なCSV行が見つかりませんでした', 'error');
+            return;
+          }
+
+          let lastCreatedId = activeSetId;
+          for (const [name, stepList] of grouped.entries()) {
+            stepList.sort((a, b) => a.order - b.order);
+            stepList.forEach((st, i) => { st.order = i + 1; });
+            const existing = sets.find(s => s.name === name);
+            if (existing) {
+              existing.steps = stepList;
+              lastCreatedId = existing.id;
+            } else {
+              const newSet = { id: `set-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, name, steps: stepList };
+              sets.push(newSet);
+              lastCreatedId = newSet.id;
+            }
+          }
+
+          persistSets();
+          closeCsvModal();
+          onSetChange(lastCreatedId);
+          showToast('CSVからメニューを取り込みました');
+        });
+
+        document.getElementById('settingPipHeight').addEventListener('input', (e) => {
+          settings.pipHeightPercent = Number(e.target.value);
+          document.getElementById('settingPipHeightVal').textContent = `${settings.pipHeightPercent}%`;
+          persistSettings();
+          renderTimerView();
+        });
+        document.getElementById('settingShowPipGuide').addEventListener('change', (e) => {
+          settings.showPipGuide = e.target.checked;
+          persistSettings();
+          renderTimerView();
+        });
+        document.getElementById('settingFlashEnabled').addEventListener('change', (e) => {
+          settings.flashEnabled = e.target.checked;
+          persistSettings();
+        });
+        document.querySelectorAll('.flash-color-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            settings.flashColor = btn.dataset.flashColor;
+            persistSettings();
+            syncSettingsUI();
+            triggerFlash(true);
+          });
+        });
+        document.getElementById('btnTestFlashSettings').addEventListener('click', () => triggerFlash(true));
+        document.getElementById('settingSoundEnabled').addEventListener('change', (e) => {
+          settings.soundEnabled = e.target.checked;
+          persistSettings();
+          if (settings.soundEnabled) ensureAudioSessionAndContext();
+        });
+        document.getElementById('settingCountdownBeep').addEventListener('change', (e) => {
+          settings.countdownBeepEnabled = e.target.checked;
+          persistSettings();
+        });
+        document.getElementById('settingSoundVolume').addEventListener('input', (e) => {
+          const pct = Number(e.target.value);
+          settings.soundVolume = pct / 100;
+          document.getElementById('settingSoundVolumeVal').textContent = `${pct}%`;
+          persistSettings();
+        });
+        document.getElementById('btnTestSoundSettings').addEventListener('click', () => {
+          ensureAudioSessionAndContext();
+          playCountdownBeep(true);
+          setTimeout(() => playTransitionChime(true), 220);
+        });
+
+        document.getElementById('settingImageFit').addEventListener('change', (e) => {
+          settings.imageFit = e.target.value;
+          persistSettings();
+          renderTimerView();
+        });
+        document.getElementById('settingWakeLock').addEventListener('change', (e) => {
+          settings.wakeLockEnabled = e.target.checked;
+          persistSettings();
+          if (!settings.wakeLockEnabled) releaseWakeLock();
+          else if (isRunning) requestWakeLock();
+        });
+
+        document.getElementById('btnExportBackup').addEventListener('click', async () => {
+          try {
+            const images = {};
+            for (const setItem of sets) {
+              for (const st of setItem.steps) {
+                if (st.imageKey && !images[st.imageKey]) {
+                  const dataUrl = await getImageFromDB(st.imageKey);
+                  if (dataUrl) images[st.imageKey] = dataUrl;
+                }
+              }
+            }
+            const payload = {
+              app: 'backgroundtimer',
+              version: 1,
+              exportedAt: new Date().toISOString(),
+              sets,
+              settings,
+              activeSetId,
+              images
+            };
+            const jsonStr = JSON.stringify(payload);
+            const blob = new Blob([jsonStr], { type: 'application/json;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            const d = new Date();
+            const stamp = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
+            a.href = url;
+            a.download = `backgroundtimer_backup_${stamp}.json`;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            URL.revokeObjectURL(url);
+            showToast(`完全バックアップを保存しました（画像 ${Object.keys(images).length}枚）`);
+          } catch (_) {
+            showToast('バックアップの書き出しに失敗しました', 'error');
+          }
+        });
+
+        document.getElementById('inputImportBackup').addEventListener('change', async (e) => {
+          const file = e.target.files && e.target.files[0];
+          e.target.value = '';
+          if (!file) return;
+          try {
+            const text = await file.text();
+            const data = JSON.parse(text);
+            if (!data || !Array.isArray(data.sets) || data.sets.length === 0) {
+              showToast('有効なバックアップファイルではありません', 'error');
+              return;
+            }
+            const imgCount = data.images && typeof data.images === 'object' ? Object.keys(data.images).length : 0;
+            const ok = await openDialog({
+              title: 'バックアップから復元',
+              message: `現在のメニューと画像を上書きして復元しますか？（セット数: ${data.sets.length}件、画像: ${imgCount}枚）`,
+              confirmText: '復元する',
+              danger: false
+            });
+            if (!ok) return;
+
+            for (const sItem of sets) {
+              for (const st of sItem.steps) {
+                if (st.imageKey) await deleteImageFromDB(st.imageKey);
+              }
+            }
+
+            if (data.images && typeof data.images === 'object') {
+              for (const [k, v] of Object.entries(data.images)) {
+                if (typeof v === 'string' && v.startsWith('data:image/')) {
+                  await saveImageToDB(k, v);
+                }
+              }
+            }
+
+            sets = data.sets;
+            if (data.settings && typeof data.settings === 'object') {
+              settings = { ...DEFAULT_SETTINGS, ...data.settings };
+            }
+            activeSetId = (data.activeSetId && sets.some(x => x.id === data.activeSetId))
+              ? data.activeSetId
+              : sets[0].id;
+
+            persistSets();
+            persistSettings();
+            persistActiveSet();
+            syncSettingsUI();
+            resetTimerToStart();
+            renderEditorView();
+            showToast('バックアップから完全復元しました');
+          } catch (_) {
+            showToast('バックアップの読み込みに失敗しました', 'error');
+          }
+        });
+
+        document.getElementById('btnExportCsv').addEventListener('click', () => {
+          const set = getActiveSet();
+          const csv = set.steps.map(st => [
+            set.name,
+            st.order,
+            st.menuName,
+            st.duration,
+            st.imageKey || st.hasImageSlot ? 'あり' : 'なし',
+            st.showNextMenu ? 'あり' : 'なし'
+          ].join(',')).join('\n');
+
+          const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = `${set.name}.csv`;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          URL.revokeObjectURL(url);
+          showToast('CSVをダウンロードしました');
+        });
+
+        document.getElementById('btnResetDefault').addEventListener('click', async () => {
+          const ok = await openDialog({
+            title: '初期データに戻す',
+            message: '現在のメニューと保存された画像をすべて消去し、初期セット（コア20/30/40sec・30minストレッチ）に戻しますか？',
+            confirmText: '初期化する',
+            danger: true
+          });
+          if (!ok) return;
+          for (const s of sets) {
+            for (const st of s.steps) {
+              if (st.imageKey) await deleteImageFromDB(st.imageKey);
+            }
+          }
+          sets = createDefaultData();
+          settings = { ...DEFAULT_SETTINGS };
+          activeSetId = sets[0].id;
+          persistSets();
+          persistSettings();
+          persistActiveSet();
+          syncSettingsUI();
+          resetTimerToStart();
+          renderEditorView();
+          showToast('初期データに戻しました');
+        });
+      }
+
+      function init() {
+        loadState();
+        const set = getActiveSet();
+        currentStepIndex = 0;
+        remainingSeconds = set.steps[0] ? set.steps[0].duration : 0;
+        syncSettingsUI();
+        bindEvents();
+        updateWakeLockUI(false, 'wakeLock' in navigator);
+        renderTimerView();
+      }
+
+      init();
+    })();
+  </script>
+</body>
+</html>
