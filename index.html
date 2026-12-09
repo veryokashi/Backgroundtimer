@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black" />
   <meta name="apple-mobile-web-app-title" content="backgroundtimer" />
   <meta name="theme-color" content="#0f172a" />
   <title>backgroundtimer</title>
@@ -67,15 +67,23 @@
 
     <!-- ==================== 1. タイマー画面 ==================== -->
     <section id="view-timer" class="flex-1 flex flex-col min-h-0">
-      <!-- 上部: PiP小窓用の待機スペース -->
-      <div id="pipSpacer" class="relative shrink-0 flex flex-col justify-between px-4 pt-2 pb-2 border-b border-slate-800/80 pip-zone-pattern transition-all duration-200" style="height: 34%; padding-top: max(0.5rem, var(--safe-top));">
-        <!-- トップバー: セット選択 & ステータス -->
-        <div class="flex items-center justify-between gap-2 z-10">
+      <!-- 上部: PiP小窓用の待機スペース（最上部に文字を置かない純粋な余白） -->
+      <div id="pipSpacer" class="relative shrink-0 flex flex-col justify-center px-4 py-2 border-b border-slate-800/80 pip-zone-pattern transition-all duration-200" style="height: 34%; padding-top: max(0.5rem, var(--safe-top));">
+        <!-- PiP配置ガイド（動画小窓を載せる目安） -->
+        <div id="pipGuideBox" class="flex-1 rounded-xl border border-dashed border-slate-700/80 bg-slate-900/35 flex flex-col items-center justify-center text-center px-3">
+          <p class="text-[11px] font-medium text-slate-400">YouTube / Rakuten TV などのPiP小窓エリア</p>
+          <p class="text-[10px] text-slate-500 mt-0.5">動画を小窓化してここに重ねて配置できます</p>
+        </div>
+      </div>
+
+      <!-- PiP余白の直下: セット選択・スリープ防止バッジ・全体進捗バー -->
+      <div class="shrink-0 bg-slate-900/95 border-b border-slate-800/80 px-4 py-2 space-y-1.5 z-20">
+        <div class="flex items-center justify-between gap-2">
           <div class="flex items-center gap-2 min-w-0">
             <span class="inline-flex items-center justify-center w-6 h-6 rounded-md bg-emerald-500/20 text-emerald-400 shrink-0">
               <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2"/><path d="M5 3 2 6"/><path d="m22 6-3-3"/><path d="M6.38 18.7 4 21"/><path d="M17.64 18.67 20 21"/></svg>
             </span>
-            <select id="timerSetSelect" class="bg-slate-900/90 border border-slate-700/80 text-slate-100 text-xs font-semibold rounded-lg px-2.5 py-1.5 max-w-[165px] truncate focus:outline-none focus:ring-2 focus:ring-emerald-500">
+            <select id="timerSetSelect" class="bg-slate-950/90 border border-slate-700/80 text-slate-100 text-xs font-semibold rounded-lg px-2.5 py-1.5 max-w-[180px] truncate focus:outline-none focus:ring-2 focus:ring-emerald-500">
             </select>
           </div>
 
@@ -87,14 +95,7 @@
           </div>
         </div>
 
-        <!-- PiP配置ガイド（動画小窓を載せる目安） -->
-        <div id="pipGuideBox" class="flex-1 my-1.5 rounded-xl border border-dashed border-slate-700/80 bg-slate-900/35 flex flex-col items-center justify-center text-center px-3">
-          <p class="text-[11px] font-medium text-slate-400">YouTube / Rakuten TV などのPiP小窓エリア</p>
-          <p class="text-[10px] text-slate-500 mt-0.5">動画を小窓化してここに重ねて配置できます</p>
-        </div>
-
-        <!-- セット全体進捗バー -->
-        <div class="z-10">
+        <div>
           <div class="flex items-center justify-between text-[11px] text-slate-400 mb-1">
             <span id="overallStepLabel" class="font-medium">ステップ 1 / 7</span>
             <span id="overallRemainLabel" class="tabular-nums">全体残り 03:50</span>
@@ -2498,6 +2499,7 @@
 
         const pipSpacer = document.getElementById('pipSpacer');
         pipSpacer.style.height = `${settings.pipHeightPercent}%`;
+        pipSpacer.style.display = settings.pipHeightPercent === 0 ? 'none' : 'flex';
         const pipGuide = document.getElementById('pipGuideBox');
         if (settings.showPipGuide && settings.pipHeightPercent >= 16) {
           pipGuide.classList.remove('hidden');
