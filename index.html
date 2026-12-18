@@ -199,7 +199,21 @@
       <div class="p-4 max-w-2xl mx-auto w-full space-y-4 pb-8">
         <div class="flex items-center justify-between gap-2">
           <h2 class="text-lg font-bold text-white">メニュー・画像管理</h2>
-          <div class="flex items-center gap-1.5">
+        </div>
+
+        <!-- 手動編集 / AIメニュー生成 切り替えスイッチ -->
+        <div class="grid grid-cols-2 gap-1 p-1 rounded-2xl bg-slate-900 border border-slate-800">
+          <button id="btnEditorModeManual" type="button" class="py-2 rounded-xl text-xs font-bold transition bg-emerald-500 text-slate-950">
+            ✏️ 手動で編集
+          </button>
+          <button id="btnEditorModeAi" type="button" class="py-2 rounded-xl text-xs font-bold transition text-slate-400 hover:text-slate-200">
+            ✨ AIで生成
+          </button>
+        </div>
+
+        <!-- 手動編集パネル -->
+        <div id="editorPanelManual" class="space-y-4">
+          <div class="flex items-center justify-end gap-1.5">
             <button id="btnNewSet" type="button" class="px-3 py-1.5 rounded-xl bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-xs font-semibold hover:bg-emerald-500/25 active:scale-95 transition">
               + 新規セット
             </button>
@@ -207,27 +221,74 @@
               CSV読込
             </button>
           </div>
+
+          <!-- セット選択・リネーム・削除 -->
+          <div class="rounded-2xl bg-slate-900 border border-slate-800 p-3 space-y-2.5">
+            <label class="block text-xs font-semibold text-slate-400">編集中のセット</label>
+            <div class="flex items-center gap-2">
+              <select id="editorSetSelect" class="flex-1 bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm font-semibold text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"></select>
+              <button id="btnRenameSet" type="button" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 border border-slate-700">名前変更</button>
+              <button id="btnDeleteSet" type="button" class="px-3 py-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-xs font-semibold text-rose-300 border border-rose-500/30">削除</button>
+            </div>
+          </div>
+
+          <!-- ステップ一覧 -->
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold text-slate-400">メニュー順番リスト（端末内に自動保存）</span>
+            <button id="btnAddStep" type="button" class="px-3 py-1.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 text-xs font-bold active:scale-95 transition">
+              + メニュー追加
+            </button>
+          </div>
+
+          <div id="editorStepList" class="space-y-2.5"></div>
         </div>
 
-        <!-- セット選択・リネーム・削除 -->
-        <div class="rounded-2xl bg-slate-900 border border-slate-800 p-3 space-y-2.5">
-          <label class="block text-xs font-semibold text-slate-400">編集中のセット</label>
-          <div class="flex items-center gap-2">
-            <select id="editorSetSelect" class="flex-1 bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm font-semibold text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"></select>
-            <button id="btnRenameSet" type="button" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 border border-slate-700">名前変更</button>
-            <button id="btnDeleteSet" type="button" class="px-3 py-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-xs font-semibold text-rose-300 border border-rose-500/30">削除</button>
+        <!-- AIメニュー生成パネル -->
+        <div id="editorPanelAi" class="hidden space-y-4">
+          <div class="rounded-2xl bg-amber-500/10 border border-amber-500/30 p-3.5 text-xs text-amber-200 leading-relaxed space-y-1">
+            <p class="font-bold text-amber-300">取り込み後の手調整について</p>
+            <p>「画像有無」と「次表示（あり/なし）」はAIが正確に判断できないため、初期値「なし」で取り込まれます。取り込み後に「手動で編集」画面から必要に応じて調整してください。</p>
+          </div>
+
+          <!-- STEP 1: プロンプト作成・コピー -->
+          <div class="rounded-2xl bg-slate-900 border border-slate-800 p-4 space-y-3">
+            <div class="flex items-center gap-2">
+              <span class="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[11px] font-bold">STEP 1</span>
+              <h3 class="text-sm font-bold text-white">動画URLからプロンプトをコピー</h3>
+            </div>
+            <div class="space-y-2">
+              <label class="block text-xs text-slate-400">トレーニング動画のURL（YouTubeなど）</label>
+              <input id="aiVideoUrlInput" type="url" placeholder="https://www.youtube.com/watch?v=..." class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+              <label class="block text-xs text-slate-400 pt-1">セット名（任意・未入力ならAIが命名）</label>
+              <input id="aiSetNameInput" type="text" placeholder="例：朝の体幹トレ10分" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+            </div>
+            <button id="btnCopyAiPrompt" type="button" class="w-full py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-extrabold active:scale-95 transition">
+              ✨ 生成AI用プロンプトをコピー
+            </button>
+            <p class="text-[11px] text-slate-400 leading-relaxed">
+              コピーした文章を Gemini などの生成AIにそのまま貼り付けて送信してください。
+            </p>
+            <details class="text-xs">
+              <summary class="cursor-pointer text-slate-400 hover:text-slate-200 select-none">コピーされるプロンプトを確認する</summary>
+              <pre id="aiPromptPreview" class="mt-2 p-2.5 rounded-xl bg-slate-950 border border-slate-800 text-[11px] text-slate-300 whitespace-pre-wrap break-words font-mono leading-relaxed"></pre>
+            </details>
+          </div>
+
+          <!-- STEP 2: AI出力CSVの貼り付け・取り込み -->
+          <div class="rounded-2xl bg-slate-900 border border-slate-800 p-4 space-y-3">
+            <div class="flex items-center gap-2">
+              <span class="px-2 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 text-[11px] font-bold">STEP 2</span>
+              <h3 class="text-sm font-bold text-white">AIが出力したCSVを貼り付けて取り込む</h3>
+            </div>
+            <p class="text-[11px] text-slate-400 leading-relaxed">
+              コード枠（```csv〜```）や見出し行が付いたまま貼り付けても自動で除外します。
+            </p>
+            <textarea id="aiCsvInput" rows="7" class="w-full bg-slate-950 border border-slate-700 rounded-xl p-2.5 text-xs font-mono text-slate-200 focus:outline-none focus:ring-2 focus:ring-cyan-500" placeholder="朝の体幹トレ,1,準備,10,なし,なし&#10;朝の体幹トレ,2,プランク,30,なし,なし&#10;朝の体幹トレ,3,レスト,10,なし,なし"></textarea>
+            <button id="btnAiImportCsv" type="button" class="w-full py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 text-xs font-extrabold active:scale-95 transition">
+              CSVを解析してメニューに追加
+            </button>
           </div>
         </div>
-
-        <!-- ステップ一覧 -->
-        <div class="flex items-center justify-between">
-          <span class="text-xs font-semibold text-slate-400">メニュー順番リスト（端末内に自動保存）</span>
-          <button id="btnAddStep" type="button" class="px-3 py-1.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 text-xs font-bold active:scale-95 transition">
-            + メニュー追加
-          </button>
-        </div>
-
-        <div id="editorStepList" class="space-y-2.5"></div>
       </div>
     </section>
 
@@ -404,10 +465,12 @@
         </div>
 
         <div class="rounded-2xl bg-slate-900/90 border border-slate-800 p-4 space-y-2">
-          <h2 class="text-sm font-bold text-emerald-400">5. メニュー編集・画像・バックアップ</h2>
+          <h2 class="text-sm font-bold text-emerald-400">5. メニュー編集・AI生成・バックアップ</h2>
           <ul class="text-xs text-slate-300 space-y-1.5 leading-relaxed list-disc pl-4">
-            <li><span class="font-semibold text-white">編集</span>：「メニュー編集」タブで、セットの作成・コピー・削除や、各ステップの名前・秒数・順番・背景画像の変更ができます。</li>
-            <li><span class="font-semibold text-white">CSV入出力</span>：スプレッドシート等で作成したメニューをCSVで読み込んだり、書き出したりできます。</li>
+            <li><span class="font-semibold text-white">手動編集</span>：「メニュー編集」タブの上部スイッチで「✏️ 手動で編集」を選ぶと、セットの作成・削除や、各ステップの名前・秒数・順番・画像有無・次表示・背景画像を調整できます。</li>
+            <li><span class="font-semibold text-white">AIで生成</span>：「✨ AIで生成」に切り替えて動画URLを入力し、プロンプトをコピーして生成AIに送信します。出力されたCSVを貼り付けると、セットを一括登録できます。</li>
+            <li><span class="font-semibold text-white">AI生成後の調整</span>：「画像有無」と「次表示（あり/なし）」はAIが正確に判断できないため、初期値「なし」で取り込まれます。取り込み後に「手動で編集」画面から必要に応じてON/OFFや画像を設定してください。</li>
+            <li><span class="font-semibold text-white">CSV入出力</span>：スプレッドシート等で作成したCSVの読み込み・書き出しにも対応しています。</li>
             <li><span class="font-semibold text-white">JSONバックアップ</span>：「設定」タブから、メニューと登録画像をまとめたファイルを書き出せます。iPhoneの「ファイル」アプリやクラウドストレージなどに保存しておくと、あとから復元や移行ができて安心です。</li>
           </ul>
         </div>
@@ -1740,17 +1803,91 @@
         document.getElementById('btnCloseCsvModal').addEventListener('click', closeCsvModal);
         document.getElementById('btnCancelCsvModal').addEventListener('click', closeCsvModal);
 
-        document.getElementById('btnApplyCsv').addEventListener('click', () => {
-          const text = document.getElementById('csvTextarea').value.trim();
-          if (!text) return;
-          const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+        function setEditorMode(mode) {
+          const isAi = mode === 'ai';
+          document.getElementById('editorPanelManual').classList.toggle('hidden', isAi);
+          document.getElementById('editorPanelAi').classList.toggle('hidden', !isAi);
+          const btnManual = document.getElementById('btnEditorModeManual');
+          const btnAi = document.getElementById('btnEditorModeAi');
+          btnManual.className = isAi
+            ? 'py-2 rounded-xl text-xs font-bold transition text-slate-400 hover:text-slate-200'
+            : 'py-2 rounded-xl text-xs font-bold transition bg-emerald-500 text-slate-950';
+          btnAi.className = isAi
+            ? 'py-2 rounded-xl text-xs font-bold transition bg-emerald-500 text-slate-950'
+            : 'py-2 rounded-xl text-xs font-bold transition text-slate-400 hover:text-slate-200';
+          if (isAi) updateAiPromptPreview();
+        }
+
+        function buildAiPrompt() {
+          const url = document.getElementById('aiVideoUrlInput').value.trim() || '（ここに動画のURLを貼ってください）';
+          const customSet = document.getElementById('aiSetNameInput').value.trim();
+          const setInstruction = customSet
+            ? `セット名は必ず「${customSet}」にしてください。`
+            : 'セット名は動画の内容がわかる短い日本語名にしてください。';
+          return [
+            '次のトレーニング／ストレッチ動画の内容を読み取り、タイマーアプリに取り込むためのCSVを作成してください。',
+            '',
+            `動画URL：${url}`,
+            '',
+            '【出力ルール】',
+            '・説明文や挨拶は書かず、CSVの各行だけを出力してください（見出し行も不要です）。',
+            '・列の順番は「セット名,順番,メニュー名,時間(秒),画像有無,次表示」の6列です。',
+            `・${setInstruction}`,
+            '・順番は1から連番にしてください。',
+            '・時間は必ず半角の整数（秒数）にしてください（例：1分30秒 → 90）。',
+            '・休憩（レスト）や準備時間も含めて、動画の流れ通りに並べてください。',
+            '・「画像有無」と「次表示」はすべて一律で「なし」と出力してください（取り込み後にアプリ側で手動調整します）。',
+            '・メニュー名の中にカンマ（,）は入れないでください。',
+            '',
+            '【出力例】',
+            `${customSet || 'サンプルセット'},1,準備,10,なし,なし`,
+            `${customSet || 'サンプルセット'},2,スクワット,30,なし,なし`,
+            `${customSet || 'サンプルセット'},3,レスト,10,なし,なし`
+          ].join('\n');
+        }
+
+        function updateAiPromptPreview() {
+          const preview = document.getElementById('aiPromptPreview');
+          if (preview) preview.textContent = buildAiPrompt();
+        }
+
+        function copyTextSafe(text) {
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            return navigator.clipboard.writeText(text).catch(() => fallbackCopy(text));
+          }
+          return Promise.resolve(fallbackCopy(text));
+        }
+
+        function fallbackCopy(text) {
+          const ta = document.createElement('textarea');
+          ta.value = text;
+          ta.style.position = 'fixed';
+          ta.style.opacity = '0';
+          document.body.appendChild(ta);
+          ta.select();
+          try { document.execCommand('copy'); } catch (_) {}
+          document.body.removeChild(ta);
+        }
+
+        function importCsvText(rawText) {
+          const text = (rawText || '').trim();
+          if (!text) {
+            showToast('CSVテキストを入力してください', 'error');
+            return false;
+          }
+          const lines = text
+            .split(/\r?\n/)
+            .map(l => l.trim())
+            .filter(l => l && !l.startsWith('```'));
           const grouped = new Map();
 
           for (const line of lines) {
-            const cols = line.split(',').map(c => c.trim());
+            const cols = line.split(',').map(c => c.trim().replace(/^["']|["']$/g, ''));
             if (cols.length < 4) continue;
             const [setName, orderStr, menuName, durStr, imgFlag = '', nextFlag = ''] = cols;
             if (!setName || !menuName) continue;
+            // ヘッダー行（順番や時間が数値でない行）はスキップ
+            if (setName === 'セット名' || isNaN(parseInt(orderStr, 10)) || isNaN(parseInt(durStr, 10))) continue;
             const order = parseInt(orderStr, 10) || 1;
             const duration = Math.max(1, parseInt(durStr, 10) || 30);
             const hasImageSlot = imgFlag.includes('あり') || imgFlag.toLowerCase() === 'true' || imgFlag === '1';
@@ -1770,13 +1907,15 @@
 
           if (grouped.size === 0) {
             showToast('有効なCSV行が見つかりませんでした', 'error');
-            return;
+            return false;
           }
 
           let lastCreatedId = activeSetId;
+          let totalSteps = 0;
           for (const [name, stepList] of grouped.entries()) {
             stepList.sort((a, b) => a.order - b.order);
             stepList.forEach((st, i) => { st.order = i + 1; });
+            totalSteps += stepList.length;
             const existing = sets.find(s => s.name === name);
             if (existing) {
               existing.steps = stepList;
@@ -1789,9 +1928,35 @@
           }
 
           persistSets();
-          closeCsvModal();
           onSetChange(lastCreatedId);
-          showToast('CSVからメニューを取り込みました');
+          showToast(`${totalSteps}件のメニューを取り込みました`);
+          return true;
+        }
+
+        document.getElementById('btnEditorModeManual').addEventListener('click', () => setEditorMode('manual'));
+        document.getElementById('btnEditorModeAi').addEventListener('click', () => setEditorMode('ai'));
+        document.getElementById('aiVideoUrlInput').addEventListener('input', updateAiPromptPreview);
+        document.getElementById('aiSetNameInput').addEventListener('input', updateAiPromptPreview);
+        document.getElementById('btnCopyAiPrompt').addEventListener('click', () => {
+          copyTextSafe(buildAiPrompt()).then(() => {
+            showToast('AI用プロンプトをコピーしました');
+          });
+        });
+        document.getElementById('btnAiImportCsv').addEventListener('click', () => {
+          const input = document.getElementById('aiCsvInput');
+          if (importCsvText(input.value)) {
+            input.value = '';
+            setEditorMode('manual');
+            showToast('取り込み完了！「画像有無」や「次表示」を手動で調整できます');
+          }
+        });
+        updateAiPromptPreview();
+
+        document.getElementById('btnApplyCsv').addEventListener('click', () => {
+          const text = document.getElementById('csvTextarea').value;
+          if (importCsvText(text)) {
+            closeCsvModal();
+          }
         });
 
         document.getElementById('settingPipHeight').addEventListener('input', (e) => {
